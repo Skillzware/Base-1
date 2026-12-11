@@ -24,8 +24,16 @@ case "$TRIPLE" in
     # ONNX Runtime in the voice helper needs the Visual C++ runtime, which a fresh Windows can lack (#121): it's
     # installed beside the helpers (app-local, as Microsoft allows), copied from this build machine.
     mkdir -p src-tauri/vcruntime
-    sys32="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32"
-    for dll in msvcp140.dll msvcp140_1.dll vcruntime140.dll vcruntime140_1.dll; do cp "$sys32/$dll" src-tauri/vcruntime/; done
+    root="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")"
+    sys="$root/System32"
+    # A 32-bit helper loads the 32-bit VC runtime, which a 64-bit machine keeps in SysWOW64, not System32.
+    [ "$TRIPLE" = i686-pc-windows-msvc ] && sys="$root/SysWOW64"
+    for dll in msvcp140.dll msvcp140_1.dll vcruntime140.dll; do cp "$sys/$dll" src-tauri/vcruntime/; done
+    # vcruntime140_1.dll has no 32-bit build (Microsoft made it x64-only; the x86 redist doesn't ship it), but
+    # tauri.windows.conf.json lists it for both arches because the x64 ONNX Runtime imports it (#121). No x86
+    # binary can import it, so the i686 build carries the x64 file as an inert placeholder: never loaded.
+    if [ "$TRIPLE" = i686-pc-windows-msvc ]; then cp "$root/System32/vcruntime140_1.dll" src-tauri/vcruntime/
+    else cp "$sys/vcruntime140_1.dll" src-tauri/vcruntime/; fi
     for h in voice hands; do
       cargo build --release --locked --manifest-path "src-tauri/$h-win/Cargo.toml" --target "$TRIPLE"
       cp "src-tauri/$h-win/target/$TRIPLE/release/roamies-$h.exe" "src-tauri/binaries/roamies-$h-$TRIPLE.exe"

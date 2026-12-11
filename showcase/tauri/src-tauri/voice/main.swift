@@ -478,12 +478,12 @@ final class AutoGain {
 // The name can be the user's own ("Hey Jarvis"); the greeting stays, so the name alone in a sentence never wakes it.
 enum WakeWord {
     static let greetings: Set<String> = ["hey", "hi", "hay", "heya", "hiya"]
-    static let defaultNames = ["roamies", "roamie"]
+    static let defaultNames = ["base"]
     // Set and read on the main thread.
     private(set) static var names = defaultNames
     /// The chosen name as a word for the recogniser's hints ("Jarvis"); nil for Roamies.
     private(set) static var custom: String?
-    static var hints: [String] { ["Roamies", "Roamie", "JARVIS"] + (custom.map { [$0] } ?? []) }
+    static var hints: [String] { ["Base"] + (custom.map { [$0] } ?? []) }
 
     /// Sets the name after the greeting; nil, "" or Roamies goes back to Roamies. Letters only, 4 to 20 of them;
     /// anything else is refused (returns false) and the name stays as it was.
@@ -498,14 +498,14 @@ enum WakeWord {
 
     /// Whether a heard word (within the allowed edits) is shaped like the name. Roamies keeps its own tuned rule.
     static func plausible(_ heard: String) -> Bool {
-        guard custom != nil, let n = names.first else { return heard.hasPrefix("r") && heard.contains("m") && heard.count >= 5 }
-        return heard.first == n.first && heard.count >= n.count - 1
+        guard let n = names.first else { return false }
+        return heard.first == n.first && heard.count >= n.count
     }
 
     /// Edits allowed for the next word, and one fewer for two words joined ("Roam ies"). A short name of the user's own
     /// must be heard exactly ("Nova" mustn't take "Nora"); 6 or 7 letters allow one edit, longer ones two.
     static var allowedEdits: Int {
-        guard custom != nil else { return 2 }
+        guard custom != nil else { return 0 }
         let n = names.first?.count ?? 0
         return n >= 8 ? 2 : n >= 6 ? 1 : 0
     }

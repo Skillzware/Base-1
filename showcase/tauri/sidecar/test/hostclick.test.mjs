@@ -34,20 +34,46 @@ over = false; tick();
 assert.deepEqual(hot(), [false, true, false], 'and lets clicks through again once it has gone');
 console.log('host click-through tests: passed');
 
-// Regression (#108): hiding the Roamie (the summon keys) while it was talking left the voice going.
+// Regression (#108): hiding the Roamie (the summon keys) while it was talking left the voice going. Hiding is
+// still the only thing it stops: the turn itself keeps going (#hide-keeps-working), and what it said meanwhile
+// is held until it's called back.
 {
-  let hidden = 0, hushed = 0, talking = true;
-  const agent = { visible: true, hide: () => { hidden++; agent.visible = false; }, show: () => false, act: noop };
+  let hidden = 0, shown = 0, hushed = 0, talking = true;
+  const said = [], words = [];
+  const agent = {
+    visible: true,
+    hide: () => { hidden++; agent.visible = false; return true; },
+    show: () => { shown++; agent.visible = true; return false; }, // false: no wave on the way back
+    act: noop, working: noop, hush: noop, think: () => ({ append: noop, end: noop }),
+    say: (t) => { said.push(t); return { append: (w) => words.push(w), end: noop }; },
+  };
   window.Roamie.tiles = [{ creature: { agent } }];
-  window.Roamie.voiceOut = { playing: () => talking, stop: () => { hushed++; talking = false; } };
+  window.Roamie.voiceOut = { playing: () => talking, stop: () => { hushed++; talking = false; }, warm: noop };
   calls.length = 0;
   window.__roamieHost({ kind: 'summon' });
   assert.equal(hidden, 1);
   assert.equal(hushed, 1, 'the voice stops');
-  assert.ok(calls.some(([c, a]) => c === 'sidecar_send' && a.msg.type === 'menu' && a.msg.id === 'stop'), 'the answer stops too');
-  // Not talking: hiding sends no stop.
+  assert.ok(!calls.some(([c, a]) => c === 'sidecar_send' && a.msg?.type === 'menu' && a.msg.id === 'stop'), 'the turn is not stopped: only the voice is');
+  // Not talking: hiding sends no stop either.
   agent.visible = true; calls.length = 0;
   window.__roamieHost({ kind: 'summon' });
-  assert.ok(!calls.some(([c, a]) => c === 'sidecar_send' && a.msg.id === 'stop'));
+  assert.ok(!calls.some(([c, a]) => c === 'sidecar_send' && a.msg?.id === 'stop'));
+
+  // A turn under way, one line said, then sent away: the next line waits with the rest of it, and comes back
+  // in one piece when it's shown again.
+  agent.visible = true; calls.length = 0; hidden = 0; shown = 0; hushed = 0; talking = true; said.length = 0; words.length = 0;
+  window.__roamieHost({ kind: 'agent', e: { type: 'start' } });
+  window.__roamieHost({ kind: 'agent', e: { type: 'text', text: 'First line. ' } });
+  assert.deepEqual(said, [''], 'the bubble opens for the first line');
+  assert.deepEqual(words, ['First line. ']);
+  window.__roamieHost({ kind: 'summon' });
+  assert.equal(hidden, 1, 'sent away');
+  assert.equal(hushed, 1, 'the voice stops again');
+  window.__roamieHost({ kind: 'agent', e: { type: 'text', text: 'Second line.' } });
+  assert.deepEqual(words, ['First line. '], 'words said while it is away are held, not shown');
+  window.__roamieHost({ kind: 'summon', show: true });
+  assert.equal(shown > 0, true, 'it comes back');
+  assert.equal(words.at(-1), 'First line. Second line.', 'and everything it said meanwhile shows at once');
+  window.__roamieHost({ kind: 'agent', e: { type: 'done' } });
   console.log('host hide-stops-voice tests: passed');
 }

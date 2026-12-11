@@ -48,13 +48,33 @@ export function describe(name, args = {}) {
 }
 
 // The recent list: newest first, at most `max` lines. A failed tool says so.
-export function createActivity({ max = 12, now = () => Date.now() } = {}) {
+// The timeline is the same requests as the Activity page sees them: one entry per request, with its plan, the
+// tools that finished under it, its reply for scrollback, how long it took and how it went (ok). Capped too.
+export function createActivity({ max = 12, now = () => Date.now(), timelineMax = 120 } = {}) {
   const recent = [];
+  const timeline = [];
   const running = new Map();
   const add = (kind, text) => { recent.unshift({ at: now(), kind, text }); recent.length = Math.min(recent.length, max); };
+  let turn = null; // the entry being written now (null between requests)
+  const live = () => !!turn && turn.ok == null;
+  const closeTurn = (ok) => { if (live()) { turn.ms = now() - turn.at; turn.ok = !!ok; } };
   return {
     recent,
-    asked(text) { add('ask', short(text, 80)); },
+    timeline,
+    asked(text) {
+      add('ask', short(text, 80));
+      // A request cut off by the next one (or by Stop before its end arrived) closes as stopped, not forever-open.
+      closeTurn(false);
+      turn = { at: now(), kind: 'ask', text: short(text, 120), reply: '', steps: null, did: [], ms: 0, ok: null };
+      timeline.unshift(turn);
+      timeline.length = Math.min(timeline.length, timelineMax);
+    },
+    // The plan for the request under way (plan_steps): its parts, in order.
+    plan(steps) { if (live() && steps?.length) turn.steps = steps.slice(0, 8).map((s) => short(s, 48)); },
+    // A piece of the reply as it's shown, kept for the scrollback under the entry (the newest end of it).
+    reply(text) { if (live()) turn.reply = (turn.reply + String(text ?? '')).slice(-4000); },
+    // The request ended: how it went and how long it took.
+    endTurn(ok = true) { closeTurn(ok); turn = null; },
     // A drawing handed part of the work on: said in the list like anything else it did.
     handoff(task) { add('did', `Handed off: ${short(task, 60)}`); },
     // A skill the learning pass kept, so nothing is learned silently.
@@ -63,7 +83,13 @@ export function createActivity({ max = 12, now = () => Date.now() } = {}) {
     noted(fact) { add('did', `Noted: ${short(fact, 60)}`); },
     // Every tool is tracked, even ones with no line, so stopped() can say which never finished.
     start(id, name, args) { const d = describe(name, args); running.set(id, d); return d?.[0] ?? null; },
-    end(id, isError) { const d = running.get(id); running.delete(id); if (d) add(isError ? 'bad' : 'did', isError ? `Couldn't finish: ${d[1].charAt(0).toLowerCase()}${d[1].slice(1)}` : d[1]); },
+    end(id, isError) {
+      const d = running.get(id); running.delete(id);
+      if (!d) return;
+      const line = isError ? `Couldn't finish: ${d[1].charAt(0).toLowerCase()}${d[1].slice(1)}` : d[1];
+      add(isError ? 'bad' : 'did', line);
+      if (live() && turn.did.length < 12) turn.did.push(line);
+    },
     // What it's doing right now (the newest tool still running), or null.
     doing() { return [...running.values()].filter(Boolean).at(-1)?.[0] ?? null; },
     // The request ended: the ids of tools that never reported back (it was cancelled mid-call).

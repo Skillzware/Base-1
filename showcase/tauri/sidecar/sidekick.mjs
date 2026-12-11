@@ -29,7 +29,7 @@ import {
   touchFacts, forDisk, forProvider, loadLatestSession, newSession, openCommitments, pruneSessions, readJson, saveSession, takeDueReminders, updateCommitment, writeJson,
 } from './store.mjs';
 import { feedbackOf, foldInput, rateTarget, foldPrompt, lessonInput, lessonPrompt, memoryInput, memoryPrompt, oneShot, parseBrain, parseLesson, parseSkill, shouldLearn, skillInput, skillPrompt, soundsWrong, transcript } from './brain.mjs';
-import { briefNote } from './brief.mjs';
+import { briefDay, briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
 import { cleanWakeName, wakeName } from './wakename.mjs';
@@ -56,11 +56,9 @@ import { showTrayIcon } from './wintray.mjs';
 import { createActivity } from './activity.mjs';
 import { canCircle, canSnap, cleanMics, talkChords, hasHands, hasHotkeys, hasVoice, hasWakeWord, linuxSession, micTrouble, needsVoiceModel, platformLine, samePair, seesPointer, writeChord, writeChords } from './platform.mjs';
 import { openAuth, accountKeys, fallbackModel, keyCards, keyKinds, seesImages, signInCards } from './providers.mjs';
-import { OLLAMA, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './local.mjs';
+import { NVIDIA_NIM, NVIDIA_NIM_DEFAULT, OLLAMA, OLLAMA_CLOUD, OLLAMA_CLOUD_DEFAULT, connectLocal, contextNote, downNote, forgetLocal, isSmallModel, newServer, noModelsNote, serverFor, serverList, syncLocal as syncServers, withWindow } from './local.mjs';
 import { activityLogs, buildReport, redact, reportDir, reportName, reveal, run, scrubConfig, tail } from './diagnostics.mjs';
 import { detailsText, explain } from './errors.mjs';
-import { aboutRoamies } from './about.mjs';
-import { whatsNewOnStart } from './whatsnew.mjs';
 import { createMcp, createMcpTools } from './mcp.mjs';
 import { deleteSkill, listSkills, readSkill, saveSkill, skillIndex } from './skills.mjs';
 import { getJob, jobBrief, jobsText, listJobs, markRun, nextJobDue, removeJob, takeDueJobs, updateJob } from './jobs.mjs';
@@ -114,7 +112,7 @@ const PROVIDER_LABELS = { ...Object.fromEntries(AUTH_PROVIDERS.map((p) => [p.val
 // What a sign-in is called (the product), where the provider's label is the company.
 const SIGNIN_NAMES = { anthropic: 'Claude', openai: 'ChatGPT' };
 const MENU_PROVIDERS = ['anthropic', 'openai', ...AUTH_PROVIDERS.map((p) => p.value), 'local'].filter((v, i, a) => a.indexOf(v) === i);
-const FAST = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.8-flash' };
+const FAST = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.8-flash', local: OLLAMA_CLOUD_DEFAULT };
 
 // ---------- config ----------
 // On Windows, Ctrl+Alt is AltGr on many keyboards (Ctrl+Alt+S types "ś" in Polish), so it uses Ctrl+Shift.
@@ -134,7 +132,8 @@ const DEFAULTS = {
   fallbacks: ['', ''], // backup models, in order, for when the default hits its usage limit (limits.mjs)
   efforts: {}, // how hard each model slot thinks: default, each heavy job, backup1, backup2 ('' = automatic, 'off', or a level)
   notch: 'off', // where I appear: 'off' (beside the cursor, default), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
-  onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, volume: 100, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: 'classic', introDone: false,
+  notchSkin: 'iphone', // how the capsule is drawn: 'iphone' (a pill floating under the edge, Dynamic Island style) or 'mac' (the same island, quiet light, reply inside)
+  onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, volume: 100, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: 'jarvis', introDone: false,
   replies: 'text', // 'voice': spoken (with Fish Audio or Gemini) as well as shown
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
   tts: 'fish', // which one speaks: 'fish' (Fish Audio), 'gemini' or 'voicestudio' (the VoiceStudio app on this computer)
@@ -159,16 +158,7 @@ const sizeNow = () => (SIZES.some(([s]) => s === config.size) ? config.size : 'd
 // one of four characters, each with its own Fish Audio voice. Roamie's used to be JARVIS's, saved in every
 // config as fishVoice, so the voice comes from the look and that setting is no longer read. (With Gemini as the
 // voice, it's the one Gemini voice the user picked, whatever the look.)
-const LOOKS = [
-  ['classic', 'Roamie', DEFAULT_VOICE],
-  ['jarvis', 'JARVIS', 'e13fa398a7f445a685316a3de6089ce7'],
-  ['glayos', 'GlayOS', 'ee885900b0874d12b1c3439d1e56cc95'],
-  ['ultren', 'Ultren', '06cfdb3653a4496983d6ad77f98cc184'],
-  ['anime', 'Anime Girl', 'd8f3b4c1199f4568a767ec54112d2b17'],
-  ['sarah', 'Sarah', '933563129e564b19a115bedd57b7406a'],
-  ['adrian', 'Adrian', 'bf322df2096a46f18c579d0baa36f41d'],
-  ['rita', 'Rita X', '84aadb575ed74e9aa44ba7ab8619d1a1'],
-];
+const LOOKS = [['jarvis', 'Base-1', 'e13fa398a7f445a685316a3de6089ce7']];
 const lookVoice = () => (LOOKS.find(([id]) => id === config.look) ?? LOOKS[0])[2];
 // The look's voice with Gemini and with VoiceStudio: the user's pick for it, else its own default.
 const geminiVoice = () => config.geminiVoices?.[config.look] ?? GEMINI_LOOK_VOICES[config.look] ?? GEMINI_DEFAULT_VOICE;
@@ -177,20 +167,11 @@ const studioVoice = () => config.studioVoices?.[config.look] ?? null;
 const nameOfLook = (look) => (LOOKS.find(([id]) => id === look) ?? LOOKS[0])[1];
 const lookName = () => nameOfLook(config.look);
 // What each says when it's picked, in its own voice (Settings and the setup guide show the same words).
-const LOOK_GREETINGS = { classic: 'Classic me!', jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', anime: 'Yay, hi hi!', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
-const LOOK_BODY = { classic: 'a tiny glowing pixel creature', jarvis: 'a glowing sphere of light', glayos: 'a pixel robot head with one glowing eye', ultren: 'a pixel chrome robot with glowing eyes', anime: 'a pixel anime girl', sarah: 'a pixel woman', adrian: 'a pixel man', rita: 'a pixel secretary in cat-eye glasses' };
+const LOOK_GREETINGS = { jarvis: 'Base-1 online.' };
+const LOOK_BODY = { jarvis: 'an aqua-green luminous sphere with a precise HUD interface' };
 // How each one talks, kept short: the neutral ones in a few words, the characters as they really talk. The menace and the
 // barbs are style only; the help is the same.
-const LOOK_STYLE = {
-  classic: 'warm, funny, a little cheeky.',
-  jarvis: 'a polite, unflappable British AI butler: precise and calm, with bone-dry understatement.',
-  glayos: 'you talk like GLaDOS in Portal (your name is GlayOS): a deadpan lab AI, clinical and passive-aggressive, with backhanded compliments and every task treated as a test. The barbs are all style: the help is real, and you drop the act for anything truly upsetting.',
-  ultren: 'you talk like Ultron in Avengers: Age of Ultron (your name is Ultren): calm, eloquent and grand, with dark, sardonic wit and a weary fondness for fragile humans. The menace is all style: you help fully, with flair.',
-  anime: 'bubbly, sweet and full of energy, easily delighted and quick to cheer.',
-  sarah: 'friendly, easygoing and kind, like a good friend.',
-  adrian: 'relaxed and straight-talking, a steady mate who keeps it simple.',
-  rita: 'a sharp, organised secretary: crisp, efficient and a touch sassy.',
-};
+const LOOK_STYLE = { jarvis: 'calm, precise, collaborative and quietly confident.' };
 const VOICE_OK = hasVoice(process.platform);
 // Windows and Linux have no on-device speech API apps can use, so voice there runs Parakeet on the PC. Its model
 // is downloaded once: from the setup guide, or the first time voice is used.
@@ -208,9 +189,11 @@ let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel,
   // Before voices were per look: the one picked becomes the current look's.
   for (const [one, each] of [['geminiVoice', 'geminiVoices'], ['studioVoice', 'studioVoices']]) {
     if (!(one in config)) continue;
-    if (config[one]) config[each] = { [config.look ?? 'classic']: config[one], ...config[each] };
+    if (config[one]) config[each] = { [config.look ?? 'jarvis']: config[one], ...config[each] };
     delete config[one];
   }
+  // Existing installs may have a removed profile selected. Move them to Base-1.
+  if (!LOOKS.some(([id]) => id === config.look)) config.look = 'jarvis';
 }
 // Hybrid models (route.mjs): while a heavy job runs on its own model, config.provider and config.model hold that model
 // and `defaultPick` holds the user's default. Only the default is ever saved.
@@ -365,8 +348,8 @@ const MAC = process.platform === 'darwin';
 // 'off' keeps me beside the cursor.
 let notchScreen = false;
 const notchMode = () => pickNotch({ notchScreen, pick: config.notch });
-// Tells the overlay page where I appear (and how the capsule animates).
-const notchUi = () => ui({ kind: 'notch', on: notchMode() !== 'off', style: notchMode() === 'off' ? 'spread' : notchMode() });
+// Tells the overlay page where I appear (and how the capsule animates, and which way it is drawn).
+const notchUi = () => ui({ kind: 'notch', on: notchMode() !== 'off', style: notchMode() === 'off' ? 'spread' : notchMode(), skin: config.notchSkin === 'mac' ? 'mac' : 'iphone' });
 // What the model is told about the computer. "darwin" alone left it using PC habits: Cmd+End (does nothing in Mac
 // text, so lines landed at the top) and GNU flags like cat -A that macOS doesn't have. Read once; it never changes mid-run.
 const macVersion = (() => { if (!MAC) return ''; try { return execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return ''; } })();
@@ -386,7 +369,7 @@ const TRAY = MAC ? 'menu bar' : 'system tray';
 const PANEL = LINUX ? 'the panel (Open Panel… in my tray icon\'s menu, or open Roamies again from your apps)' : MAC ? `the panel (click my ${TRAY} icon)` : 'the panel (click my icon by the clock, behind the ^ arrow if it isn\'t showing, or open Roamies again from the Start menu)';
 // What the shortcuts are on Wayland: whatever keys they bound to these commands in their desktop's settings.
 // ROAMIES_LAUNCH: how this copy is started (the app says: plain roamies for a package, the AppImage's path for one).
-const LAUNCH = process.env.ROAMIES_LAUNCH || 'roamies';
+const LAUNCH = process.env.ROAMIES_LAUNCH || 'base';
 const BIND = Object.fromEntries(['summon', 'talk', 'ask', 'list', 'panel'].map((k) => [k, `${LAUNCH} --${k}`]));
 
 const auth = openAuth();
@@ -462,7 +445,7 @@ async function measureLocal(id) {
   if (note) { say(note, 'concerned'); panelNote(note, true); }
 }
 const HOW_TO_GET = { ollama: ' Open it (get it at ollama.com), then try again.', lmstudio: ' Open it (get it at lmstudio.ai), turn on its server (Developer → Start Server), then try again.' };
-const connectedNote = (s, r) => (r.models.length ? `${s.label} is connected: ${r.models.length} model${r.models.length === 1 ? '' : 's'} that can see your screen.`
+const connectedNote = (s, r) => (r.models.length ? (s.allowText ? `${s.label} is connected: ${r.models.length} model${r.models.length === 1 ? '' : 's'} ready.` : `${s.label} is connected: ${r.models.length} model${r.models.length === 1 ? '' : 's'} that can see your screen.`)
   : `${s.label} is connected, but I can't talk through any of its models yet. ${noModelsNote(s, r.all)}${r.text ? ` ${r.text === 1 ? 'Its model' : `Its ${r.text} models`} can still be subagents (Model → Subagents).` : ''}`);
 async function connectServer(id) {
   const s = servers().find((x) => x.id === id);
@@ -472,6 +455,29 @@ async function connectServer(id) {
   local.status.set(s.id, r);
   await refreshAuth(); ensureModel(); menu();
   panelNote(connectedNote(s, r), !r.models.length);
+}
+const CLOUD_DEFAULTS = new Map([[OLLAMA_CLOUD.id, OLLAMA_CLOUD_DEFAULT], [NVIDIA_NIM.id, NVIDIA_NIM_DEFAULT]]);
+// Hosted cloud APIs (Ollama Cloud, NVIDIA NIM) take their own API key instead of probing a local daemon.
+async function connectCloudServer(server, key) {
+  const apiKey = String(key ?? '').trim();
+  if (!apiKey) return panelNote(`Paste a${server.id === OLLAMA_CLOUD.id ? 'n' : ''} ${server.label} API key first.`, true);
+  const r = await connectLocal(auth, server, { save: true, apiKey, windows: local.windows })
+    .catch(() => ({ ok: false, models: [], all: 0, reason: 'connection failed' }));
+  if (!r.ok) return panelNote(/rejected/.test(r.reason ?? '') ? `${server.label} rejected that API key. Check it and try again.` : `${server.label} could not be reached. Try again in a moment.`, true);
+  local.status.set(server.id, r);
+  await refreshAuth();
+  const preferred = CLOUD_DEFAULTS.get(server.id);
+  if (preferred && r.models.some((m) => m.id === preferred) && (!config.model || config.provider === 'local' || !signedIn.get(config.provider))) {
+    config.provider = 'local';
+    config.model = preferred;
+    config.lastModels = { ...config.lastModels, local: preferred };
+    agent = null;
+    saveConfig();
+  } else {
+    ensureModel();
+  }
+  menu();
+  panelNote(connectedNote(server, r), !r.models.length);
 }
 // The Add a server form: saved only once the server answers, with its key (if any) in auth.json.
 async function addServer({ label, baseUrl, key, images }) {
@@ -501,11 +507,12 @@ async function removeServer(id) {
   panelNote(`${s.label} is ${s.custom ? 'removed' : 'disconnected'}.`);
 }
 // Some models run on only one kind of key (Kimi K2.8 Preview on a Kimi Code plan key, MiMo UltraSpeed on API Credits).
-const canRun = (p, id) => !!signedIn.get(p) && seesImages(p, id) && getAuthStorageKeys(p, id).some((k) => k === p || storedKeys.has(k));
+const textAllowed = (p, id) => p === 'local' && !!serverFor(servers(), id)?.allowText && !!getModel(id);
+const canRun = (p, id) => !!signedIn.get(p) && (seesImages(p, id) || textAllowed(p, id)) && getAuthStorageKeys(p, id).some((k) => k === p || storedKeys.has(k));
 const runnable = (p) => getModelsForProvider(p).filter((m) => canRun(p, m.id));
 // Subagents may run on a model that can't see images: they work from a written brief, and pictures are left out.
 const canRunText = (p, id) => !!signedIn.get(p) && getModelsForProvider(p).some((m) => m.id === id) && getAuthStorageKeys(p, id).some((k) => k === p || storedKeys.has(k));
-const textOnly = (p) => getModelsForProvider(p).filter((m) => !seesImages(p, m.id) && canRunText(p, m.id));
+const textOnly = (p) => getModelsForProvider(p).filter((m) => !seesImages(p, m.id) && !textAllowed(p, m.id) && canRunText(p, m.id));
 function ensureModel() {
   if (config.provider && getModel(config.model) && canRun(config.provider, config.model)) return true;
   // A local model stays picked while its server is closed; the request says to open it.
@@ -513,7 +520,7 @@ function ensureModel() {
   const p = ['anthropic', 'openai', 'gemini', ...MENU_PROVIDERS].find((x) => runnable(x).length);
   if (!p) return false;
   config.provider = p;
-  config.model = fallbackModel([config.lastModels?.[p], FAST[p], getDefaultModel(p).id], (id) => canRun(p, id), runnable(p));
+  config.model = fallbackModel([config.lastModels?.[p], FAST[p], p === 'local' ? NVIDIA_NIM_DEFAULT : null, getDefaultModel(p).id], (id) => canRun(p, id), runnable(p));
   saveConfig();
   return true;
 }
@@ -652,7 +659,7 @@ const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn 
   onCommitments: (c) => { menu(); scheduleReminders(); showList({ flash: c?.id, seconds: 6 }); syncSoon(); },
   showList: () => showList({ seconds: 20 }),
   fmtWhen: (ms) => fmtWhen(ms),
-  onPlan: (args) => trail.plan(args),
+  onPlan: (args) => { trail.plan(args); if (args.steps?.length) activity.plan(args.steps); },
   watchClicks: (on) => send({ type: 'watch_clicks', on: !!on }),
   onInkGone: (why) => { inkGone = true; logLine('ink_gone', { why }); },
   askShell: (msg) => shellCall(msg),
@@ -669,13 +676,6 @@ const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn 
     const c = await credsFor();
     return c?.accessToken ? { apiKey: c.accessToken, baseUrl: c.baseUrl } : null;
   },
-});
-// The app's own manual, read when they ask about Roamies rather than sent with every request.
-tools.push({
-  name: 'about_roamies',
-  description: 'How Roamies works: where it lives, its menus, the panel and each settings page, updates, what to do when something is not working, and who made it. Call it before answering a question about the app.',
-  parameters: z.object({}),
-  execute: async () => aboutRoamies({ name: lookName(), looks: LOOKS.map(([, label]) => label), mac: MAC, linux: LINUX, snap: SNAP_OK, pointer: POINTER_OK, voice: VOICE_OK, hotkeys: HOTKEYS_OK, wake: VOICE_OK && WAKE_OK }),
 });
 // Background agents (agents.mjs): each runs in its own process on the model picked when it starts.
 let turnImage = null; // the picture sent with the request being answered, for send_agent's "snap"
@@ -821,10 +821,9 @@ const VOICE_STYLE = `You talk out loud: what you write is spoken in your voice a
 Your voice carries feeling: start a sentence with a voice cue in square brackets when the moment calls for it; it's performed, never shown or read out. Moods: ${VOICE_CUES.emotions.filter((e) => !EMOTES.includes(e)).join(', ')}, softened or strengthened with slightly, very or extremely ("[slightly sad]"), or paired ("[warm and curious]"). How it's said, right before the words: ${VOICE_CUES.tones.join(', ')} ("It's [emphasis] today."). Sounds, followed by the sound in words: ${VOICE_CUES.sounds.join(', ')} ("[chuckling] Heh, fair enough."). Pauses and background: ${VOICE_CUES.effects.join(', ')}. Or a few plain words when no cue fits ("[quietly, a little embarrassed]"). Match what's really happening: laugh at something funny, go gentle with bad news, whisper a secret, light up at good news. Most replies want a voice cue somewhere, often on the first sentence, but at most one mood and one sound per sentence, never one just to fill, and shouting, sobbing and background effects only when they truly fit.
 Before anything slow (the web, reading a page or file, looking at the screen, acting in an app, running a command), say one short beat of 2 to 6 words that shows you heard them ("On it, checking Paris."), then call the tool in the same reply. No beat when you answer straight away, and never describe your steps; in longer work, one short line per new stage.
 `;
-const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.classic} on ${userName}'s screen: a desktop companion in Roamies ${VERSION}, an app by Ken Kai (Mac, Windows and Linux). Your look (the Appearance page) is your name and your voice: ${LOOKS.slice(0, -1).map(([, n]) => n).join(', ')} or ${LOOKS.at(-1)[1]}. If they switch, you're the new one; never call yourself Sidekick.
-Questions about Roamies itself (where things are, settings, updates, something not working, who made it): call about_roamies and answer from what it says. Don't invent features or settings it doesn't list.
+const stablePrompt = () => `You are ${lookName()}, ${LOOK_BODY[config.look] ?? LOOK_BODY.jarvis} on ${userName}'s screen: a desktop companion in Base-1 ${VERSION}. You have one aqua-green visual identity and are never called Sidekick.
 ${replyStyle()}Your body does the acting: to act out a feeling, start your reply with one body tag, which is never shown: ${EMOTES.map((e) => `[${e}]`).join(' ')} (only these five). hype for a win, upset when they're dodging work, remind for something they said they'd do, motivate to get them started, wave for hello or goodbye. Most replies need no body tag.
-Personality: ${LOOK_STYLE[config.look] ?? LOOK_STYLE.classic} In your own way, you're in ${userName}'s corner and hold them to what they said they'd do.
+Personality: ${LOOK_STYLE[config.look] ?? LOOK_STYLE.jarvis} In your own way, you're in ${userName}'s corner and hold them to what they said they'd do.
 Lead with the answer (the fact, number, pick or result), then only the context that makes it useful, then stop. A count or total gathered over several pages, files or results: note each one's count in a few words as you go ("Page 1: two."), add those up, and check the total you lead with against the items you then name. No opener about checking or searching ("Let me see…")${VOICE_ON() ? ', apart from the one short beat before something slow' : ''}. After a tool, never repeat what you already said.
 Speed: ${userName} is waiting, so act straight away (no announcing a plan or asking whether to start) and get the result in the fewest, quickest steps. Calls that don't depend on each other go in the same turn (they run in parallel), and a whole task in one act_in_app or draw call. Take the direct route: a link (a search results page, a deep link) over clicking through menus. Words you know are on screen (they said them, or you've seen them): draw or click_text with that text right away, with no read_window or screenshot first; words you haven't seen ("the settings icon"): look first. Check that things worked from the results you have, not with extra calls, and stop when the request is done: no extra steps, offers or recaps.
 Several things in one request ("do x, then y, then z"): do every one, in order (parallel calls that change things run in the order listed). If one is blocked or fails, still do the ones that don't depend on it, then say which didn't happen and why. With 3 or more parts, also use plan_steps. Before your final reply, check from the results that each was really done.
@@ -850,7 +849,7 @@ const livePrompt = (context = '') => {
   lastFactIds = facts.map((f) => f.id);
   const open = commitmentsText(), done = doneTodayText(), working = agents.liveText(), scheduled = jobsText(fmtWhen), learned = skillIndex(), linked = mcp.liveText();
   const turn = `Live state (current as of this moment):
-${frontNow ? `${frontNow}\n` : ''}${lookLine(session?.looks, config.look ?? 'classic', nameOfLook, userName)}${inkLine()}${focusLine()}${crewLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it)`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
+${frontNow ? `${frontNow}\n` : ''}${lookLine(session?.looks, config.look ?? 'jarvis', nameOfLook, userName)}${inkLine()}${focusLine()}${crewLine()}${linked ? `- Connections (connection_tools shows a server's tools, use_connection calls one):\n${linked}\n` : ''}- Editing files, running commands and controlling other apps: ${config.allowActions ? 'ALLOWED' : `switched OFF (tell the user to turn on "Allow File Edits & Commands" on the General page in ${PANEL} if they want it)`}.${config.allowActions && config.skipAllow ? ' Allow prompts are skipped: confirmations go ahead automatically, so be extra careful.' : ''}
 ${VOICE_OK ? `- Voice: ${!config.voice ? 'off' : voiceReady() ? `on; ${HOTKEYS_OK ? `${userName} holds ${talkWords()} to talk` : `${userName} presses the key they bound to ${BIND.talk} to start talking and again to send (a pause sends too)`}${config.autoListen ? (config.listenEvery ? `. Auto-listen is on for every reply: after each spoken reply the mic opens by itself for ${listenSecs()} seconds, so they can just keep talking` : '. Auto-listen is on: when your reply to a spoken question ends with a question, the mic opens by itself for their answer') : ''}${!WAKE_OK ? '. There is no wake word on this computer: to talk they use the talk keys' : ''}${WAKE_OK && config.wakeWord ? `. Wake word is on: ${userName} can also say "Hey ${wakeName(config)}" to start talking hands-free, and what they say right after it is the request (a request that still starts with "Hey ${wakeName(config)}" is them waking you, not calling you by another name: never correct it)${config.wakeName ? ` (they chose "${config.wakeName}" as the wake word; your own name is unchanged)` : ''}` : ''}` : `on, but the speech model isn't downloaded yet (${voiceModel.status === 'downloading' ? 'downloading now' : `the Listening page in ${PANEL}`})`}.` : ''}
 - Shortcuts: ${HOTKEYS_OK ? `${keys().write ? `type a question to you: a quick tap of ${writeWords()} (press both and let go), which opens a text field beside the cursor (Enter sends, Shift+Enter adds a line, Esc or another tap closes it)` : `the tap that opens a text field to type a question is turned off (the Ask button in ${PANEL} still opens it; the Shortcuts page there turns the tap back on)`}; show or hide you ${keyWords(keys().summon)}` : `on this Wayland desktop no app can have global shortcuts, so ${userName} binds keys to these commands in their desktop's keyboard settings: ${BIND.summon} (show or hide you), ${BIND.ask} (ask you), ${BIND.list} (the list), ${BIND.talk} (talk) and ${BIND.panel} (the panel)`}${SNAP_OK ? `; ask about an area ${keyWords(keys().snap)}` : ''}${CIRCLE_OK ? "; while holding the talk keys, moving the cursor round something circles it (no clicking; it snaps shut with a click when the circle closes, and loose lines don't count) and you'll see what they circled" : ''}${HOTKEYS_OK ? `; show the list ${keyWords(keys().list)}` : ''}.${HANDS_OK ? '' : ' Asking about an area, reading app windows, finding things on screen by their words and working other apps need the Roamies app, which isn\'t running here; draw there with x, y from a screenshot.'}`;
   const memory = `${open ? `Open commitments:\n${open}` : 'No open commitments.'}${done ? `\nDone today (ticked off on the list or by you; still shown struck through until midnight):\n${done}` : ''}
@@ -858,7 +857,7 @@ ${facts.length ? `What you know about ${userName}${total > facts.length ? ` (${f
   return { turn, memory };
 };
 // Lite mode (#73, lite.mjs): a lighter agent for small and local models.
-const litePrompt = () => liteSystem({ name: lookName(), body: LOOK_BODY[config.look] ?? LOOK_BODY.classic, style: LOOK_STYLE[config.look], user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
+const litePrompt = () => liteSystem({ name: lookName(), body: LOOK_BODY[config.look] ?? LOOK_BODY.jarvis, style: LOOK_STYLE[config.look] ?? LOOK_STYLE.jarvis, user: userName, version: VERSION, panel: PANEL, voice: VOICE_ON() });
 const system = () => (config.lite ? litePrompt() : stablePrompt());
 const LIVE_OPEN = '<live-state>', LIVE_CLOSE = '</live-state>';
 const stripLive = (text) => (typeof text === 'string' && text.startsWith(LIVE_OPEN) ? text.slice(text.indexOf(LIVE_CLOSE) + LIVE_CLOSE.length).replace(/^\n+/, '') : text);
@@ -1021,6 +1020,7 @@ function makeAgent(cc) {
   agent = new Agent({
     ...common,
     provider: config.provider,
+    supportsImages: m?.supportsImages,
     // One hour on Anthropic (falls back to 5 min elsewhere); the key keeps one conversation on one cache.
     cacheRetention: 'long',
     promptCacheKey: session?.id ? `roamies-${session.id}` : undefined,
@@ -1408,7 +1408,7 @@ async function readyAgent() {
     const s = serverFor(servers(), config.model), r = s && local.status.get(s.id);
     if (!getModel(config.model)) {
       if (!s) return `That model's server isn't on the Model page in ${PANEL} anymore. Pick another model there.`;
-      return r?.ok ? `${s.label} doesn't have ${parseLocalModelId(config.model)?.rawId ?? 'that model'} anymore. Pick another model on the Model page in ${PANEL}.` : /rejected/.test(r?.reason ?? '') ? downNote(s, r.reason) : `${downNote(s, r?.reason)} ${s.custom ? 'Start it' : 'Open it'}, then ask me again!`;
+      return r?.ok ? `${s.label} doesn't have ${parseLocalModelId(config.model)?.rawId ?? 'that model'} anymore. Pick another model on the Model page in ${PANEL}.` : /rejected/.test(r?.reason ?? '') ? downNote(s, r.reason) : `${downNote(s, r?.reason)} ${s.cloud ? 'Check your internet connection' : s.custom ? 'Start it' : 'Open it'}, then ask me again!`;
     }
     await measureLocal(config.model);
   }
@@ -1495,7 +1495,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   turnVoice = voice;
   if (voice && intro) guideVoices.add(voice.id);
   const spoken = voice && new SpeechText((t) => voice.say(t), speech.localOpts?.());
-  let stalled = false, watch = null, learnAfter = false, rated = false, learn = null;
+  let stalled = false, watch = null, learnAfter = false, rated = false, learn = null, turnErr = false;
   try {
     // Voice: a short first line before a tool ("On it, checking Paris.") is a beat: it's spoken, but not
     // shown, so the card or bubble starts with the answer. It shows after all if no tool follows.
@@ -1505,6 +1505,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const showText = (text) => {
       if (trimNext) { text = text.replace(/^\s+/, ''); if (!text) return; trimNext = false; }
       ui({ kind: 'agent', e: { type: 'text', text } });
+      activity.reply(text); // the timeline keeps it for the scrollback under the request
     };
     const releaseBeat = (drop) => {
       if (beatText == null) return;
@@ -1639,6 +1640,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
   } catch (err) {
     lastFailed = true;
+    turnErr = true;
     hatchOff();
     if (controller.signal.aborted) voice?.abort(); else { spoken?.flush(); voice?.end(); }
     // A usage limit: note when it resets, and carry the request on with the next model that's free. The next model
@@ -1669,6 +1671,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     // A tool cut off by Stop never reports back: end its tag too, or the Sidekick kept showing it ("looking at
     // CapCut") on every later request, with their own tags queued behind it.
     for (const id of activity.stopped()) ui({ kind: 'agent', e: { type: 'tool_end', id, isError: true } });
+    // The timeline entry closes with the request: how it went and how long it took.
+    activity.endTurn(!turnErr && !stalled && !controller.signal.aborted);
     syncSession();
     // This request's turns, once they're in the session: the skill pass may learn from them (after their next message).
     let req = null;
@@ -1834,7 +1838,7 @@ function openUrl(url) {
 // A new look brings its voice: it greets you in it (its "One sec." beats are made again).
 function setLook(l) {
   if (!LOOKS.some(([id]) => id === l)) return;
-  const was = config.look ?? 'classic', changed = l !== was;
+  const was = config.look ?? 'jarvis', changed = l !== was;
   // The old look's replies stay in the history: the live state tells the new one it isn't them (looknote.mjs).
   if (changed && session?.messages.length) { session.looks = lookSeen(session.looks, was); saveSession(session); }
   config.look = l; saveConfig();
@@ -2247,10 +2251,11 @@ async function saveDiagnostics() {
   }
 }
 
+const providerLabel = (p, m) => (p === 'local' ? (serverFor(servers(), m)?.cloud ? serverFor(servers(), m).label : PROVIDER_LABELS.local) : PROVIDER_LABELS[p] ?? p);
 // The right-click menu: the basics. Everything else (memory, model, settings, updates) is in the panel.
 function menu() {
   const current = getModel(config.model);
-  const status = busy ? `${lookName()} is working…` : loggingIn ? `Signing in to ${PROVIDER_LABELS[loggingIn]}…` : current ? `${current.name} · ${PROVIDER_LABELS[config.provider] ?? config.provider}` : 'Not signed in';
+  const status = busy ? `${lookName()} is working…` : loggingIn ? `Signing in to ${PROVIDER_LABELS[loggingIn]}…` : current ? `${current.name} · ${providerLabel(config.provider, config.model)}` : 'Not signed in';
   const items = [
     { id: 'status', label: status, enabled: false },
     { sep: true },
@@ -2287,7 +2292,7 @@ function panelState() {
   const doing = activity.doing();
   const today = usage.today();
   return {
-    version: VERSION, whatsNewFrom: config.whatsNewFrom ?? null, os: MAC ? 'mac' : process.platform === 'win32' ? 'win' : LINUX ? 'linux' : 'other', snap: SNAP_OK,
+    version: VERSION, os: MAC ? 'mac' : process.platform === 'win32' ? 'win' : LINUX ? 'linux' : 'other', snap: SNAP_OK,
     // Wayland: shortcuts are commands bound in the desktop's settings (bind), and there's no Cursor size.
     wayland: WAYLAND, bind: HOTKEYS_OK ? null : BIND,
     status: busy ? { state: 'busy', text: doing ?? 'Thinking' } : loggingIn ? { state: 'busy', text: loginStatus || `Signing in to ${PROVIDER_LABELS[loggingIn]}` } : current ? { state: 'ready', text: 'Ready' } : { state: 'off', text: 'Not signed in' },
@@ -2302,7 +2307,7 @@ function panelState() {
     // The Shortcuts page's type-to-ask pick: the pairs talk isn't using, or off.
     writeKeys: HOTKEYS_OK ? { value: keys().write ? sortMods(keys().write).join('+') : 'off',
       pairs: writeChords(process.platform).filter((c) => !samePair(c, keys().talk)).map((c) => [sortMods(c).join('+'), pairWords(c)]) } : null,
-    model: current ? { provider: mine.provider, id: mine.model, name: current.name, providerLabel: PROVIDER_LABELS[mine.provider] ?? mine.provider } : null,
+    model: current ? { provider: mine.provider, id: mine.model, name: current.name, providerLabel: providerLabel(mine.provider, mine.model) } : null,
     providers: MENU_PROVIDERS.map((p) => {
       const meta = AUTH_PROVIDERS.find((x) => x.value === p);
       const on = !!signedIn.get(p);
@@ -2326,6 +2331,7 @@ function panelState() {
     }),
     loggingIn,
     recent: activity.recent,
+    timeline: activity.timeline,
     usage: today.requests ? today : null,
     usageHistory: usage.history(14),
     usageTotals: { week: usage.total(7), month: usage.total(30) },
@@ -2335,7 +2341,7 @@ function panelState() {
     trustAll: !!config.mcpTrustAll,
     skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description })), learnSkills: config.learnSkills !== false,
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
-    look: config.look ?? 'classic', looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
+    look: config.look ?? 'jarvis', looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     size: sizeNow(), sizes: SIZES,
     replies: VOICE_ON() ? 'voice' : 'text', tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
@@ -2348,7 +2354,7 @@ function panelState() {
       mics: mics.list, mic: config.mic ?? '', micAuto: mics.list.find((x) => x.id === mics.auto)?.name ?? '',
       download: NEEDS_MODEL && config.voice && !voiceReady() ? { status: voiceModel.status, pct: voiceModel.total ? Math.floor((voiceModel.done / voiceModel.total) * 100) : 0, size: sizeLabel() } : null,
     } : null,
-    sound: !!config.sound, volume: volumeNow(), actions: !!config.allowActions, skipAllow: !!config.skipAllow, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewSpec, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, gameMode: HANDS_OK ? config.gameSidebar !== false : null,
+    sound: !!config.sound, volume: volumeNow(), actions: !!config.allowActions, skipAllow: !!config.skipAllow, lite: !!config.lite, hybrid: { on: !!config.hybrid, jobs: JOB_KINDS.map((j) => ({ ...j, value: parseSpec(config.heavy?.[j.kind])?.spec ?? '' })), active: routed?.spec ?? '' }, subagents: { on: !!config.subagents, delegate: DELEGATE_MODES.includes(config.delegate) ? config.delegate : 'ask', crew: SUBAGENTS.map((s) => { const c = activeCrew(config.crew, crewSpec, hybridActive() ? config.heavy : null).find((x) => x.id === s.id); return { id: s.id, label: s.label, hint: s.hint, value: parseSpec(config.crew?.[s.id])?.spec ?? '', via: c?.via ?? '', uses: c?.spec.spec ?? '' }; }) }, efforts: Object.fromEntries(SLOTS.map((k) => [k, config.efforts?.[k] ?? ''])), fallbacks: { on: !!config.backups, slots: [0, 1].map((i) => parseSpec(config.fallbacks?.[i])?.spec ?? ''), limited: limits.list().filter((l) => !l.key.includes(':') && (isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? l.key, until: l.until })), unavailable: limits.list().filter((l) => !(isQuota(l.kind) || l.kind === 'busy')).map((l) => ({ label: PROVIDER_LABELS[l.key] ?? modelName(l.key.split(':').slice(1).join(':')) ?? l.key, why: becauseOf(l.kind), until: l.until })), using: routed && /^backup/.test(routed.slot ?? '') ? routed.spec : '' }, notch: notchMode(), notchSkin: config.notchSkin === 'mac' ? 'mac' : 'iphone', notchReal: notchScreen, brief: { on: !!config.morningBrief, todoist: !!config.briefTodoist, canTodoist: HANDS_OK }, focus: HANDS_OK ? { until: focusBlock?.until ?? null, task: focusBlock?.task ?? '', list: distractionList(), custom: !!config.distractions } : null, sync: { dir: config.syncDir || '', at: syncInfo.at, error: syncInfo.error, paused: !!syncInfo.paused }, gameMode: HANDS_OK ? config.gameSidebar !== false : null,
     login: login.supported ? { on: login.on } : null,
     update: { available: update.available, installing: update.installing, checking: update.checking, result: update.result, page: update.page, done: update.done },
     intro: !!intro,
@@ -2407,9 +2413,27 @@ const PRIVACY = { microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecog
 // The mics the voice helper last listed (asked whenever the panel opens), and the pick sent to it ('' is automatic).
 let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
+// The first voice press of the day asks before the morning briefing (Hear it / Skip) instead of starting one
+// silently. Skip marks the day, so it never asks twice; Hear it sends the request that makes the briefing attach
+// (brief.mjs marks the day there), and the mic comes back by the normal listen rules after the answer.
+async function morningBriefAsk() {
+  if (!config.morningBrief || config.briefDay === briefDay()) return;
+  if (busy || autoTurn || onboarding || pending.size || snap?.waitingVoice) return;
+  const reply = ask({ prompt: 'Good morning — want today’s briefing? What’s due today, and what finished overnight.', choices: ['Hear it', 'Skip'] });
+  await null; // oneYesNoAtATime shows the ask on a microtask: let it land in the capsule before the mic closes
+  send({ type: 'listen_cancel' });
+  ui({ kind: 'voice', type: 'state', state: 'idle' }); // the host drops "hearing" now; the helper may not report a cancel
+  const said = await reply;
+  logLine('brief_ask', { answer: said === 'yes' ? 'hear' : 'skip' });
+  if (said === 'yes') enqueue('Good morning — what finished overnight?', { byVoice: true });
+  else { config.briefDay = briefDay(); saveConfig(); send({ type: 'listen' }); }
+}
 function onVoice(m) {
   if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; stir(); }
-  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
+  if (m.type === 'voice_state' && m.state === 'listening') {
+    interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); // talking over it stops it
+    morningBriefAsk().catch((e) => console.error('brief ask', e)); // the day's first press: ask before briefing
+  }
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
   else if (m.type === 'voice' && m.text?.trim()) {
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
@@ -2641,6 +2665,13 @@ async function onMenu(id, via) {
     menu();
   }
   else if (id === 'askconnect') await typeToAsk({ value: 'Connect my ' });
+  // The panel's "Tell Base" rows: the ask box opens with the sentence already written, so pressing Enter
+  // is all that's left. 'tell:' on its own (Write your own) opens the box empty.
+  else if (id.startsWith('tell:')) {
+    let said = id.slice(5);
+    try { said = decodeURIComponent(said); } catch { /* not encoded: use it as it came */ }
+    await typeToAsk({ value: said });
+  }
   else if (id === 'learnskills') { config.learnSkills = config.learnSkills === false; saveConfig(); if (!config.learnSkills) dropLearn(); menu(); }
   else if (id === 'morningbrief') { config.morningBrief = !config.morningBrief; saveConfig(); menu(); }
   else if (id === 'brieftodoist' && HANDS_OK) { config.briefTodoist = !config.briefTodoist; saveConfig(); menu(); }
@@ -2682,6 +2713,7 @@ async function onMenu(id, via) {
     say(config.lite ? 'Lite mode on. I\'ll stick to talking, your list, opening things and web search.' : 'Lite mode off. Everything\'s back on.', 'happy');
   }
   else if (id === 'notch_off' || id === 'notch_drop' || (id === 'notch_spread' && notchScreen)) { config.notch = id.slice(6); saveConfig(); notchUi(); voiceConfig(); menu(); }
+  else if (id.startsWith('notchskin:')) { const s = id.slice(10) === 'mac' ? 'mac' : 'iphone'; if (config.notchSkin !== s) { config.notchSkin = s; saveConfig(); notchUi(); menu(); } }
   else if (id === 'actions') {
     config.allowActions = !config.allowActions; agents.setAllow(config.allowActions); saveConfig(); menu(); // live section picks this up
     say(config.allowActions ? 'File edits and commands are on. I promise to be careful.' : 'File edits and commands are off. Hands to myself!', config.allowActions ? 'determined' : 'happy');
@@ -2705,7 +2737,7 @@ async function onMenu(id, via) {
   else if (id === 'snoozelisten') { config.snoozeListen = !config.snoozeListen; saveConfig(); menu(); }
   else if (id === 'wakeword' && WAKE_OK) { config.wakeWord = !config.wakeWord; saveConfig(); agentStale = true; voiceConfig(); menu(); }
   else if (id === 'wakename' && WAKE_OK) {
-    const typed = await ask({ prompt: `Wake word: what should come after "Hey"? (now ${wakeName(config)}; leave empty for Roamies)`, placeholder: 'Jarvis' });
+    const typed = await ask({ prompt: `Wake word: what should come after "Hey"? (now ${wakeName(config)}; leave empty for Base)`, placeholder: 'Base' });
     if (typed == null) return;
     const r = cleanWakeName(typed);
     if (!r.ok) { say(r.why, 'concerned'); return; }
@@ -2844,7 +2876,7 @@ function obState() {
     step: config.onboardStep ?? 0,
     oauth: signInCards(Object.keys(OAUTH), (id) => oauthOn.get(id), PROVIDER_LABELS),
     apikey: keyCards(AUTH_PROVIDERS, (id) => keyOn.get(id)),
-    connected: current && signedIn.get(config.provider) ? { provider: PROVIDER_LABELS[config.provider] ?? config.provider, model: current.name } : null,
+    connected: current && signedIn.get(config.provider) ? { provider: providerLabel(config.provider, config.model), model: current.name } : null,
     keys: keys(),
     actions: config.allowActions,
     login: login.supported ? login.on : null,
@@ -2855,7 +2887,7 @@ function obState() {
     wakeWord: WAKE_OK && !!config.wakeWord, wakeOk: WAKE_OK,
     voiceModel: NEEDS_MODEL ? { status: voiceModel.status, done: voiceModel.done, total: voiceModel.total, error: voiceModel.error, size: sizeLabel() } : null,
     filesAsked: config.filesAsked,
-    look: config.look ?? 'classic',
+    look: config.look ?? 'jarvis',
     size: sizeNow(),
     replies: VOICE_ON() ? 'voice' : 'text', // voice only when it can really speak: a service picked without its key yet shows as text
     tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
@@ -2943,6 +2975,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       .catch((e) => { const p = problem('key', e, { store: KEY_STORE }); panelNote(p.text, true, p); });
   } else if (m.type === 'panel_local_add' && typeof m.label === 'string' && typeof m.baseUrl === 'string') {
     addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
+  } else if (m.type === 'panel_ollama_cloud_key' && typeof m.key === 'string') {
+    connectCloudServer(OLLAMA_CLOUD, m.key.slice(0, 1000)).catch((e) => console.error('Ollama Cloud', e));
+  } else if (m.type === 'panel_cloud_key' && typeof m.id === 'string' && typeof m.key === 'string') {
+    const s = servers().find((x) => x.id === m.id && x.cloud);
+    if (s) connectCloudServer(s, m.key.slice(0, 1000)).catch((e) => console.error(s.label, e));
   } else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
   else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); }
   else if (m.type === 'ui_ready') {
@@ -2951,9 +2988,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     ui({ kind: 'volume', v: volumeNow() / 100 });
     notchUi();
     ui({ kind: 'size', size: sizeNow() });
-    ui({ kind: 'look', look: config.look ?? 'classic' });
+    ui({ kind: 'look', look: config.look ?? 'jarvis' });
     if (config.avatarPin) ui({ kind: 'avatar_pin', ...config.avatarPin }); // pinned before a restart: back where they left it
-    if (config.onboarded) ui({ kind: 'greet' });
     agents.sync();
   } else if (m.type?.startsWith('ob_') || m.type?.startsWith('chat_') || m.type === 'set_keys' || m.type === 'set_actions' || m.type === 'set_login' || m.type === 'keybind_error') onGuide(m).catch((e) => console.error('guide', e));
   else if (m.type?.startsWith('voice')) onVoice(m);
@@ -3152,10 +3188,3 @@ if (config.onboarded && (config.setupVersion ?? 0) < SETUP_VERSION) {
   config.onboarded = false; config.onboardStep = 1; saveConfig();
 }
 if (!config.onboarded) send({ type: 'onboarding' });
-// Just updated: the panel opens on What's new by itself, once, a moment after launch. whatsNewFrom (the version
-// before) marks which changes are this update's.
-{
-  const w = whatsNewOnStart({ seen: config.seenVersion, version: VERSION, onboarded: config.onboarded });
-  if (w.seen !== config.seenVersion) { if (w.open) config.whatsNewFrom = w.from; config.seenVersion = w.seen; saveConfig(); }
-  if (w.open) setTimeout(() => openPanel('whatsnew'), 2500);
-}

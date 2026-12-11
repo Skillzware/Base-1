@@ -15,6 +15,7 @@ assert.equal(distraction({ app: 'Chrome', title: 'youtube-dl docs', url: 'https:
 assert.equal(distraction({ app: 'Chrome', title: 'Docs', url: 'https://notyoutube.com/' }, L), null, 'not a lookalike domain');
 assert.equal(distraction({ app: 'Chrome', title: 'Reading about Steampunk', url: 'https://en.wikipedia.org/wiki/Steampunk' }, L), null, 'whole words in titles');
 assert.equal(distraction({ app: 'Roamies', title: 'YouTube' }, L), null, 'never Roamies itself');
+assert.equal(distraction({ app: 'base', title: 'YouTube' }, L), null, 'never Base itself (renamed exe)');
 assert.equal(distraction(null, L), null);
 
 assert.deepEqual(parseDistractions('https://www.chess.com/play, Steam;  news.ycombinator.com/item?id=1\nsteam, x'),

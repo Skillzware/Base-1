@@ -1,6 +1,20 @@
-/* Setup guide. Same LED-panel world as the Sidekick and the installer: Doto (dot matrix) for headings
-   and the Sidekick's voice, Martian Mono for everything else, and every tile, button, key and field
-   drawn as a pixel frame with stepped corners. Fonts are SIL OFL 1.1; licences sit in fonts/. */
+/* Setup guide. Same LED-panel world as the Sidekick and the installer: Sterion (futuristic display face,
+   CC BY-NC — licence in fonts/) for everything, dot-matrix Doto kept behind it as fallback, and every tile,
+   button, key and field drawn as a pixel frame with stepped corners. */
+@font-face {
+  font-family: "Sterion";
+  src: url("fonts/Sterion.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sterion";
+  src: url("fonts/Sterion - Italic.woff") format("woff");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
 @font-face {
   font-family: "Doto";
   src: url("fonts/doto.woff2") format("woff2");
@@ -47,8 +61,8 @@
   --line-hot: #4fbfa9;
   --danger: #ffb4a8;
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --display: "Doto", ui-monospace, monospace;
-  --mono: "Martian Mono", "Roamies Arabic", ui-monospace, "SF Mono", Menlo, monospace;
+  --display: "Sterion", "Doto", ui-monospace, monospace;
+  --mono: "Sterion", "Martian Mono", "Roamies Arabic", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

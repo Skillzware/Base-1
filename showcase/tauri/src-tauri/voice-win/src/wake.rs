@@ -4,7 +4,7 @@
 // the name alone in a sentence never wakes it.
 
 const GREETINGS: [&str; 5] = ["hey", "hi", "hay", "heya", "hiya"];
-const DEFAULT_NAMES: [&str; 2] = ["roamies", "roamie"];
+const DEFAULT_NAMES: [&str; 1] = ["base"];
 
 pub struct WakeWord {
     names: Vec<String>,
@@ -57,16 +57,15 @@ impl WakeWord {
     fn plausible(&self, heard: &str) -> bool {
         match (&self.custom, self.names.first()) {
             (Some(_), Some(n)) => heard.chars().next() == n.chars().next() && heard.chars().count() + 1 >= n.chars().count(),
-            _ => heard.starts_with('r') && heard.contains('m') && heard.chars().count() >= 5,
+            (_, Some(n)) => heard.chars().next() == n.chars().next() && heard.chars().count() >= n.chars().count(),
+            _ => false,
         }
     }
 
     /// Edits allowed for the next word (one fewer for two words joined). A short name of the user's own must be heard
     /// exactly ("Nova" mustn't take "Nora"); 6 or 7 letters allow one edit, longer ones two.
     fn allowed_edits(&self) -> i64 {
-        if self.custom.is_none() {
-            return 2;
-        }
+        if self.custom.is_none() { return 0; }
         let n = self.names.first().map_or(0, |n| n.chars().count());
         if n >= 8 {
             2
@@ -187,36 +186,22 @@ mod tests {
     fn the_phrase_and_its_near_misses() {
         let w = WakeWord::default();
         for (text, want) in [
-            ("Hey Roamies", Some("")),
-            ("Hey Roamies, open Safari.", Some("open Safari.")),
-            ("hey roamies open safari", Some("open safari")),
-            ("Hey, Roamies.", Some("")),
-            ("Hi Roamies what time is it?", Some("what time is it?")),
-            ("Hey Romies", Some("")),
-            ("Hey Roamie's, open Notes", Some("open Notes")),
-            ("Hey Roamie", Some("")),
-            ("Hey Roomies, play some music", Some("play some music")),
-            ("Hey Romi's", Some("")),
-            ("Hey, Romees.", Some("")),
-            ("Hey Romy's", None),
-            ("Hey roam ies, hello", Some("hello")),
-            ("That's it. Hey Roamies, open Mail", Some("open Mail")),
-            ("HEY ROAMIES! What's on today?", Some("What's on today?")),
-            ("Hey Roamies\u{2019} open notes", Some("open notes")),
-            ("Hey Ronnie", None),
-            ("Hey Robbie, come here", None),
-            ("Hey Rome", None),
-            ("Hey rooms", None),
-            ("Hey ramen", None),
-            ("Hey Remy", None),
-            ("Hey rhymes", None),
-            ("Hey room is ready", None),
-            ("Roamies is great", None),
-            ("I told him hey Roamies", None),
-            ("Um hey Roamies, open Mail", Some("open Mail")),
-            ("Okay, hi Roamies", Some("")),
-            ("The hey Romies what time is it", Some("what time is it")),
-            ("So I said hey Roamies", None),
+            ("Hey Base", Some("")),
+            ("Hey Base, open Safari.", Some("open Safari.")),
+            ("hey base open safari", Some("open safari")),
+            ("Hey, Base.", Some("")),
+            ("Hi Base what time is it?", Some("what time is it?")),
+            ("That's it. Hey Base, open Mail", Some("open Mail")),
+            ("HEY BASE! What's on today?", Some("What's on today?")),
+            ("Hey Base\u{2019} open notes", Some("open notes")),
+            ("Hey Bass", None),
+            ("Hey Basecamp", None),
+            ("Base is great", None),
+            ("I told him hey Base", None),
+            ("Um hey Base, open Mail", Some("open Mail")),
+            ("Okay, hi Base", Some("")),
+            ("The hey Base what time is it", Some("what time is it")),
+            ("So I said hey Base", None),
             ("Hey there", None),
             ("Hey", None),
             ("Hey. Roamies", None),
@@ -260,7 +245,7 @@ mod tests {
         check(&w, "Hey Nora", None);
         assert!(w.set_name(Some("")));
         assert_eq!(w.custom(), None);
-        check(&w, "Hey Roamies, open Mail", Some("open Mail"));
+        check(&w, "Hey Base, open Mail", Some("open Mail"));
         check(&w, "Hey Jarvis", None);
         assert!(w.set_name(None));
     }

@@ -353,32 +353,22 @@
       station.moving = station.rush = false;
     };
 
-    // A new request (talking, typing, summoning): come over to the cursor if it's somewhere else now.
-    const comeToCursor = () => {
-      if (pinSpot) return; // pinned: it stays where the user put it
-      if (R.sidebar?.on) return; // game mode: it stays in its panel
-      const p = presence.ptr;
-      if (!p || !visible() || pen.held || m.dragging || m.flung) return;
-      if (station.byCursor && Math.hypot(p[0] - station.byCursor[0], p[1] - station.byCursor[1]) < k.R * 2.5) return;
-      const [x, y] = besideCursor(fol.keep && fol.side < 0 ? 'left' : 'right');
-      setStation(x, y, p.slice()); m.goTo(x, y);
-      station.moving = true; station.rush = true; station.flee = 0; station.quietUntil = now + 4;
-    };
+    // A new request (talking, typing, summoning) used to drag it over to the cursor. Removed by request:
+    // the buddy never pops up beside the cursor, so this stays put (its callers fall through to spot()).
+    const comeToCursor = () => {};
     const nextVariant = () => (ORDER.includes(forcedVariant) ? forcedVariant : ORDER[presence.n++ % ORDER.length]);
     // Popping up at the cursor: in place (materialize or crt), never dropping in from the top of the screen.
     const entrance = () => { let v = nextVariant(); if (v === 'drop' && station.byCursor && !forcedVariant) v = nextVariant(); return v; };
     const visible = () => k.presence === 'shown' || k.presence === 'in';
     // Bubbles and tools wait until the body has (nearly) arrived.
     const stage = () => k.presence === 'shown' || (k.presence === 'in' && k.presU > 0.72);
-    // Appear beside the cursor. With the cursor on another screen: at home, unless the cursor is there
-    // now, then at the nearest spot that's clear of it.
+    // Appear at its own station (pinned spot, game dock, or the first clear spot away from the cursor).
+    // It never pops up beside the cursor any more (by request), so there's no besideCursor branch here.
     const spot = () => {
       if (pinSpot) { setStation(pinSpot.x, pinSpot.y); return [pinSpot.x, pinSpot.y]; }
       // Game mode (sidebar.js): at the top of the panel at the screen's edge, never beside a cursor that isn't there.
       const dock = R.sidebar?.dock?.();
       if (dock) { setStation(dock[0], dock[1]); station.atDock = true; return dock; }
-      const near = besideCursor();
-      if (near) { setStation(near[0], near[1], presence.ptr.slice()); station.quietUntil = now + 4; return near; }
       const [cx, cy] = presence.cursor ?? [null, null];
       const clearOf = (x, y) => cx == null || Math.hypot(x - cx, y - cy) >= AVOID();
       if (station.x != null && spotOK(station.x, station.y) && clearOf(station.x, station.y)) return [station.x, station.y];
@@ -720,7 +710,7 @@
         let f = fonts.get(st);
         if (!f) {
           const w = st & (md?.BOLD ?? 0) ? 700 : base, it = st & (md?.ITAL ?? 0) ? 'italic ' : '';
-          f = `${it}${w} ${fpx}px "Martian Mono", "Roamies Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
+          f = `${it}${w} ${fpx}px "Sterion", "Martian Mono", "Roamies Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
         }
         return f;
       };

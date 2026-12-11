@@ -28,19 +28,19 @@ function node(tag) {
     querySelector: (q) => (found[q] ??= node('div')), querySelectorAll: () => [], appendChild: (c) => kids.push(c), append: (...c) => kids.push(...c),
     replaceChildren(...c) { kids.length = 0; kids.push(...c); }, get children() { return kids; },
     on: {}, addEventListener(t, f) { (this.on[t] ??= []).push(f); }, fire(t) { (this.on[t] ?? []).forEach((f) => f({})); }, animate: () => ({ cancel: noop }), getAnimations: () => [], getContext: () => new Proxy({}, { get: () => noop }),
-    scrollHeight: 0, offsetHeight: 0, offsetWidth: 0, scrollTop: 0, clientHeight: 0,
+    scrollHeight: 0, scrollWidth: 0, offsetHeight: 0, offsetWidth: 0, scrollTop: 0, clientHeight: 0,
   };
   els.push(base);
   return base;
 }
-const document = { head: node('head'), body: node('body'), createElement: node, addEventListener: noop, fonts: null };
+const document = { head: node('head'), body: node('body'), createElement: node, createTextNode: (t) => ({ textContent: t, nodeType: 3 }), addEventListener: noop, fonts: null };
 const timers = [], rafs = [];
 const frames = (n = 3) => { for (let i = 0; i < n; i++) rafs.splice(0).forEach((f) => f(0)); };
 const ctx = {
   window: {}, document, Math, performance, innerWidth: 1512, innerHeight: 982, devicePixelRatio: 2,
   matchMedia: () => ({ matches: true, addEventListener: noop }), addEventListener: noop,
   requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; }, cancelAnimationFrame: noop, setTimeout: (f) => { timers.push(f); return 0; }, clearTimeout: noop,
-  getComputedStyle: () => ({}),
+  getComputedStyle: () => ({ getPropertyValue: (k) => (k === '--bh' ? '120px' : '') }),
 };
 ctx.window.Roamie = { safe: { top: 38, notch: { x: 666, w: 180, h: 38 } }, wake: noop };
 vm.runInNewContext(fs.readFileSync(new URL('../../../roamies/notch.js', import.meta.url), 'utf8'), ctx);
@@ -213,6 +213,107 @@ R.notch.close(); flush(); frames();
   await new Promise((r) => setTimeout(r, 2800));
   for (let i = 0; i < 3; i++) rafs.splice(0).forEach((f) => f(performance.now()));
   assert.equal(R.notch.active, false, 'and it still folds away');
+}
+// The plan (#160): the parts of the request as a checklist over the reply, ticking off as each finishes
+// (○ ◐ ✓ ✗), headed "The plan" — never over a question (the buttons own the box) and never while the mic is
+// on (the take owns it), and gone with the next turn.
+R.notch.close(); flush(); frames();
+{
+  const box = capsule.querySelector('.nc-trail');
+  assert.equal(box.hidden, true, 'nothing planned yet');
+  R.notch.trail({ steps: [
+    { text: 'Open the file', state: 'ok' },
+    { text: 'Edit the header', state: 'now', why: 'still going' },
+    { text: 'Save it', state: '' },
+    { text: 'Upload it', state: 'bad', why: 'No account' },
+  ], head: 'YOUR REQUEST' });
+  flush();
+  assert.equal(box.hidden, false, 'the plan comes out with the capsule');
+  assert.equal(R.notch.active, true);
+  assert.equal(box.children[0].className, 'nc-trail-head');
+  assert.equal(box.children[0].textContent, 'The plan', 'the request itself is the plan');
+  const items = box.children[1].children;
+  assert.equal(items.length, 4, 'one line per part');
+  assert.deepEqual(items.map((li) => li.className), ['ok', 'now', undefined, 'bad']);
+  assert.equal(items[1].children[1].textContent, 'still going', 'a part still going says so under it');
+  assert.equal(items[3].children[1].textContent, 'No account', 'a skipped part says why');
+  R.notch.begin();
+  assert.equal(box.hidden, true, 'a new turn clears it');
+  R.notch.prompt('Open Notepad?', ['Allow', "Don't allow"], noop);
+  R.notch.trail({ steps: [{ text: 'One', state: 'ok' }], head: 'YOUR REQUEST' });
+  assert.equal(box.hidden, true, 'never over a question');
+  R.notch.close(); flush(); frames();
+  R.notch.listen();
+  R.notch.trail({ steps: [{ text: 'One', state: 'ok' }], head: 'YOUR REQUEST' });
+  assert.equal(box.hidden, true, 'never while the mic is on');
+  R.notch.close(); flush(); frames();
+}
+// Typing a request in the island (type-to-ask): the box shows the words as they're typed with a caret, the
+// placeholder rides in the status slot, Enter hands the text back to the turn (close(true) keeps the capsule up for
+// begin()), Esc or a cancel folds it away, and once it's gone nothing can write into it any more.
+R.notch.close(); flush(); frames();
+{
+  const textBlock = capsule.querySelector('.nc-text');
+  const label = capsule.querySelector('.nc-label');
+  const words = (ln) => (ln.children.length ? ln.children.map((c) => c.textContent).join('') : ln.textContent);
+  const h = R.notch.typeBox('Ask anything…');
+  flush(); frames();
+  assert.equal(R.notch.active, true, 'the typing box comes out');
+  assert.equal(capsule.dataset.mode, 'type', 'in typing mode');
+  assert.equal(label.textContent, 'Ask anything…', 'the placeholder rides in the status slot');
+  assert.equal(R.notchHit(100, 20), true, 'it takes clicks while it waits');
+  h.set('', 0);
+  flush();
+  assert.ok(textBlock.children[0].children.some((c) => c.className === 'nc-caret'), 'an empty box still shows the caret');
+  h.set('ab', 1);
+  flush();
+  assert.equal(words(textBlock.children[0]), 'ab', 'the typed words show, unrewritten');
+  assert.equal(textBlock.children[0].children[1].className, 'nc-caret', 'the caret sits where the field has it');
+  h.set('weather in paris', 17);
+  flush();
+  assert.equal(words(textBlock.children[0]), 'weather in paris\u200b', 'and follows the end while typing grows');
+  h.close(true); // Enter: the text is sent, the capsule stays for the turn that follows
+  assert.equal(R.notch.active, true, 'sent: the capsule stays up');
+  assert.equal(words(textBlock.children[0]), '\u200b', 'the box is emptied, ready for the reply');
+  assert.equal(R.notchHit(100, 20), false, 'and with nothing to act on, clicks pass through again');
+  h.set('ignored', 7); // the field may still fire after Enter; the box no longer listens
+  flush();
+  assert.equal(words(textBlock.children[0]), '\u200b', 'a late key goes nowhere');
+  R.notch.begin();
+  assert.equal(capsule.dataset.mode, 'think', 'the turn starts (the host calls begin right after Enter)');
+  // Esc (or a cancel_ask) with nothing sent: it folds back into the notch.
+  const h2 = R.notch.typeBox('Ask anything…');
+  flush(); frames();
+  assert.equal(R.notch.active, true);
+  h2.close();
+  flush(); frames();
+  assert.equal(R.notch.active, false, 'with nothing sent it folds away');
+  assert.equal(capsule.dataset.mode, '', 'and forgets the typing mode');
+}
+// The Mac skin keeps its reply inside a floating island: it sits below the top edge with the island's own deep
+// corners, widens for the reply and grows down to hold it (no card sliding out below — no second pill outside),
+// reserves the whole island, and folds back to the pill for the next status. The Dynamic Island pill keeps its
+// own shape with the card hanging below it.
+R.notch.close(); flush(); frames();
+{
+  const last = (k) => capsule.style.set.filter(([kk]) => kk === k).at(-1)?.[1];
+  R.notchHit(900, 500); // the cursor is away from it (resting on it keeps it up)
+  capsule.classList.add('skin-mac');
+  R.notch.style = 'drop';
+  R.notch.think(); R.notch.text('A reply inside the island.'); R.notch.done(); frames();
+  assert.equal(last('--y'), '53px', 'the island floats below the top edge');
+  assert.equal(last('--r'), '20px', "with the island's own deep corners");
+  assert.equal(last('--h'), '160px', 'it grows down to hold the reply (the row plus its height)');
+  assert.equal(last('--w'), '440px', 'and widens to read it');
+  assert.equal(R.notchReserve, 225, 'the whole island is kept clear below');
+  R.notch.think(); frames();
+  assert.equal(last('--h'), '40px', 'back to the pill for the next status');
+  capsule.classList.remove('skin-mac');
+  R.notch.close(); flush(); frames();
+  R.notch.think(); R.notch.text('A reply in a card.'); R.notch.done(); frames();
+  assert.equal(last('--h'), '40px', 'the Dynamic Island pill keeps its own shape');
+  assert.equal(R.notchReserve, 233, 'its card hangs below it, and the space is reserved for it');
+  R.notch.close(); flush(); frames();
 }
 // Regression (#134): Linux's WebKitGTK drew the liquid pour (SVG blur and threshold filters) as a solid black shape
 // that broke into stripes, so on Linux the capsule opens without it; elsewhere it still pours.

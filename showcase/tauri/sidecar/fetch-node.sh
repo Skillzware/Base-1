@@ -11,6 +11,8 @@ case "$TRIPLE" in
   x86_64-apple-darwin) PKG="darwin-x64"; EXT="tar.gz" ;;
   x86_64-pc-windows-msvc) PKG="win-x64"; EXT="zip" ;;
   aarch64-pc-windows-msvc) PKG="win-arm64"; EXT="zip" ;;
+  # Node 23+ ships no 32-bit Windows build; v22.20.0 is the last LTS that does (sidecar engines allow >=22).
+  i686-pc-windows-msvc) PKG="win-x86"; EXT="zip"; NODE_VERSION="v22.20.0" ;;
   x86_64-unknown-linux-gnu) PKG="linux-x64"; EXT="tar.xz" ;;
   aarch64-unknown-linux-gnu) PKG="linux-arm64"; EXT="tar.xz" ;;
   *) echo "fetch-node: no Node build for $TRIPLE" >&2; exit 1 ;;

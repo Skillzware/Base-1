@@ -1167,7 +1167,7 @@ A drawing stays until it's cleared, the window changes or the next one replaces 
     {
       // The step trail on screen. Free to call: always alongside other tool calls, never in a turn of its own.
       name: 'plan_steps',
-      description: "A checklist on screen for a request with 3 or more parts (do x, then y, then z). First call: steps (a few words each, in order) with your first action. Then, with the calls that do a part: now: [its number(s), from 1]; it ticks off when they succeed. A part you skip or can't do: skipped: [{step, why}] with your next call. Never in a turn on its own, never for one or two parts.",
+      description: "A checklist on screen for a request with 2 or more parts (do x, then y). First call: steps (a few words each, in order) with your first action. Then, with the calls that do a part: now: [its number(s), from 1]; it ticks off when they succeed. A part you skip or can't do: skipped: [{step, why}] with your next call. Never in a turn on its own, never for a single part.",
       parameters: z.object({
         steps: z.array(z.string()).min(2).max(8).optional(),
         now: z.array(z.number().int()).optional(),

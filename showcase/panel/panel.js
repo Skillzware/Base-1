@@ -1,5 +1,5 @@
 // The panel that opens from the menu bar or tray icon: a sidebar of pages. Home (what's going on) and Memory,
-// then a page per group of settings: Model, Appearance, Voice, Behavior and About, and What's new.
+// then a page per group of settings: Model, Speaking, Listening, Shortcuts and General (Appearance removed).
 // The sidecar owns every value: it sends the whole state when the panel opens and after each change, and the
 // panel sends back the same actions the menu used ({type:'menu', id}). Opened in a plain browser it shows a
 // labelled preview with sample data instead.
@@ -16,7 +16,7 @@
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, cloudKeys: {}, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set(), imp: false, actOpen: {} };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
 
@@ -33,8 +33,8 @@
   };
   const btn = (label, onclick, { kind = 'ghost', k, disabled, wide, aria, title } = {}) =>
     el('button', { className: `px btn ${kind}${wide ? ' wide' : ''}`, type: 'button', textContent: label, disabled, title, 'data-k': k, 'aria-label': aria, on: { click: onclick } });
-  const link = (label, onclick, { k, danger, aria, disabled } = {}) =>
-    el('button', { className: `link${danger ? ' danger' : ''}`, type: 'button', textContent: label, 'data-k': k, 'aria-label': aria, disabled, on: { click: onclick } });
+  const link = (label, onclick, { k, danger, aria, disabled, title } = {}) =>
+    el('button', { className: `link${danger ? ' danger' : ''}`, type: 'button', textContent: label, 'data-k': k, 'aria-label': aria, title, disabled, on: { click: onclick } });
   // A row's action, played out: the row steps out, then the action goes. Re-rendering brings the list in line.
   // A block opening in place grows into its room and fades in; closing, the reverse. Marked with data-anim (its id).
   const shown = (n) => !n.hidden && n.getClientRects().length > 0;
@@ -116,7 +116,7 @@
   const group = (title, desc, n, ...kids) => el('div', { className: 'group' },
     el('div', { className: 'ghead' }, title ? el('h2', {}, title, n != null ? el('span', { className: 'n', textContent: String(n) }) : null) : null, desc ? el('p', { textContent: desc }) : null),
     ...kids);
-  // A page's tabs (Memory, Model, Appearance, Listening): one part of the page at a time. tabs: [id, label]; pick(id) switches.
+  // A page's tabs (Model, Listening, Abilities): one part of the page at a time. tabs: [id, label]; pick(id) switches.
   const tabRow = (label, panel, tabs, on, pick) => el('div', { className: 'tabs', role: 'tablist', 'aria-label': label }, tabs.map(([id, text]) => el('button', {
     className: 'tab', type: 'button', role: 'tab', id: `tab-${id}`, 'aria-selected': String(on === id), 'aria-controls': panel, tabIndex: on === id ? 0 : -1, 'data-k': `tab-${id}`,
     on: { click: () => { if (on !== id) { pick(id); disarm(); render(`tab-${id}`); } } },
@@ -229,11 +229,11 @@
     const u = state.update, b = $('head-update'), v = u.available;
     const fresh = u.result?.ok && Date.now() - (u.result.at ?? 0) < FRESH;
     const [label, aria, kind, off] =
-      u.done ? ['Done', `Roamies ${u.done} is installed. Restarting`, 'ghost', true]
-      : u.installing ? ['Updating…', `Installing Roamies ${v}`, 'ghost', true]
-      : v ? (u.page ? [`Get ${v}`, `Open the download page for Roamies ${v}`, 'primary', false] : [`Update to ${v}`, `Install Roamies ${v} and restart`, 'primary', false])
+      u.done ? ['Done', `Base-1 ${u.done} is installed. Restarting`, 'ghost', true]
+      : u.installing ? ['Updating…', `Installing Base-1 ${v}`, 'ghost', true]
+      : v ? (u.page ? [`Get ${v}`, `Open the download page for Base-1 ${v}`, 'primary', false] : [`Update to ${v}`, `Install Base-1 ${v} and restart`, 'primary', false])
       : u.checking ? ['Checking…', 'Checking for updates', 'ghost', true]
-      : fresh ? ['Up to date', `Roamies ${state.version} is up to date`, 'ghost', true]
+      : fresh ? ['Up to date', `Base-1 ${state.version} is up to date`, 'ghost', true]
       : u.result ? ['Check again', "Couldn't check for updates. Check again", 'ghost', false]
       : ['Check for updates', 'Check for updates', 'ghost', false];
     b.hidden = false; b.textContent = label; b.disabled = off;
@@ -247,10 +247,10 @@
   // Quit asks first: the first press turns it into Confirm for 4 s, the second quits.
   const quitB = $('head-quit');
   let quitTimer = 0;
-  const unarmQuit = () => { clearTimeout(quitTimer); quitB.setAttribute('aria-pressed', 'false'); quitB.setAttribute('aria-label', 'Quit Roamies'); };
+  const unarmQuit = () => { clearTimeout(quitTimer); quitB.setAttribute('aria-pressed', 'false'); quitB.setAttribute('aria-label', 'Quit Base-1'); };
   quitB.addEventListener('click', () => {
     if (quitB.getAttribute('aria-pressed') === 'true') { unarmQuit(); act('quit'); return; }
-    quitB.setAttribute('aria-pressed', 'true'); quitB.setAttribute('aria-label', 'Confirm: quit Roamies');
+    quitB.setAttribute('aria-pressed', 'true'); quitB.setAttribute('aria-label', 'Confirm: quit Base-1');
     quitTimer = setTimeout(unarmQuit, 4000);
   });
   const closeB = $('head-close');
@@ -262,13 +262,15 @@
     let sr = b.querySelector('.sr-only');
     if (why && !sr) b.append(sr = el('span', { className: 'sr-only' }));
     if (sr) { if (why) sr.textContent = ` (${why})`; else sr.remove(); }
+    // The window may be shut, so the button carries the same flag when any section needs you.
+    $('navbtn')?.classList.toggle('flag', !!document.querySelector('.navi.flag'));
   }
 
   // ---------------------------------------------------------------- live Roamies
   // The same LED renderer as on the desktop and in the setup guide, drawn small: one in the header (the Roamie
-  // you have, reacting to what's going on) and one per look on the Appearance page. One loop draws them all,
+  // you have, reacting to what's going on). One loop draws them all,
   // only while the panel is up and each canvas is on screen.
-  const LED = [[4, 16, 18], [14, 92, 96], [40, 196, 184], [120, 255, 226], [230, 255, 250]];
+  const LED = [[4, 10, 24], [17, 48, 112], [45, 118, 242], [118, 170, 255], [216, 236, 255]];
   const live = new Set();
   let pointer = null; // the cursor in page px, for their eyes
   addEventListener('pointermove', (e) => { pointer = [e.clientX, e.clientY]; }, { passive: true });
@@ -335,7 +337,7 @@
   // The header's Roamie: your look, reacting to what's going on. A short line beside it when something changes.
   // The same size and detail as the look tiles (fewer dots than that and the faces turn to noise).
   const avatar = liveRoamie($('avatar'), 100, 74, { y: 0.55 });
-  const QUIPS = { classic: 'Classic me!', jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', anime: 'Yay, hi hi!', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
+  const QUIPS = { jarvis: 'Base-1 online.' };
   let quipTimer = 0, seen = { look: null, update: null, opened: 0 };
   function quip(text, secs = 2.6) {
     const q = $('saying'), n = $('by');
@@ -354,26 +356,48 @@
   }
 
   // ---------------------------------------------------------------- Home
+  // Home is a command surface rather than a pile of settings: what Base-1 is doing right now and which
+  // model answers, one big place to ask it anything, the shortcuts into it, then what it did lately and
+  // what it has used. The section list itself lives behind the button in the corner.
   function home() {
-    const u = state.update;
-    const mac = state.os === 'mac';
-    return [
-      el('div', { className: 'group' },
-        el('h2', { className: 'sr-only', textContent: 'Actions' }),
-        el('div', { className: 'actions' },
-          // askKeys: the type-to-ask shortcut (a tap of two modifier keys), so it can be learnt from the button.
-          btn('Ask', () => act('ask', true), { kind: u.available ? 'ghost' : 'primary', k: 'ask', disabled: state.busy,
-            aria: state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`, title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null }),
-          btn('Show list', () => act('list', true), { k: 'list' }),
-          state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap' }) : null,
-          state.busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
-          mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' }))),
-      recentList(),
-      usageGroup(),
-    ].flat();
+    return [homeHero(), recentList(), usageGroup()].flat();
   }
-  // Tokens used over time: today's input, output and cache hits, the last week as bars, and the 7- and 30-day
-  // totals. From usage.jsonl in the data folder, which only ever holds counts and timings.
+  // The top block, opened right up: what Base-1 is doing and which model answers share one quiet line,
+  // a greeting sets the tone, and the field is a line to write on rather than a box — with the
+  // shortcuts as plain words under it. Pressing the field opens the box on the desktop with the caret
+  // already in it; askKeys (a tap of two modifier keys) is shown on it so it can be learnt from here.
+  function homeHero() {
+    const s = state.status, busy = state.busy, mac = state.os === 'mac';
+    const model = state.model?.name ?? 'No model yet';
+    const provider = state.model?.providerLabel ?? '';
+    const hour = new Date().getHours();
+    const hi = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    return el('div', { className: 'group hero' },
+      el('div', { className: 'hero-top' },
+        el('span', { className: 'hero-state' },
+          el('span', { className: `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`, 'aria-hidden': 'true' }),
+          el('span', { className: 'hero-what', textContent: s.text, title: s.text })),
+        // The model, as a quiet name underlined on hover that jumps to the page that changes it.
+        provider || state.model ? el('button', { className: 'hero-model', type: 'button', 'data-k': 'hero-model',
+          'aria-label': `Answering with ${model}${provider ? ` from ${provider}` : ''}. Open the Model page.`, title: 'Open the Model page',
+          on: { click: () => show('model') } },
+          el('span', { className: 'hero-model-n', textContent: model }),
+          provider ? el('span', { className: 'hero-model-p', textContent: provider }) : null) : null),
+      el('p', { className: 'hero-hi', textContent: `${hi}.` }),
+      el('button', { className: 'askfield', type: 'button', 'data-k': 'ask', disabled: busy,
+        'aria-label': state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`,
+        title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null, on: { click: () => act('ask', true) } },
+        el('span', { className: 'askfield-t', textContent: busy ? `${s.text}…` : `Ask ${state.name} anything` }),
+        state.askKeys ? el('span', { className: 'px cap askfield-k', textContent: state.askKeys }) : null),
+      el('div', { className: 'actions' },
+        btn('Show list', () => act('list', true), { k: 'list' }),
+        state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap' }) : null,
+        busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
+        mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' })));
+  }
+  // Tokens used over time: a hero total for the week, the week itself as one smooth curve over a soft
+  // fill (the shape of the week at a glance, today's point lit), then today's four counts under a
+  // hairline. From usage.jsonl in the data folder, which only ever holds counts and timings.
   function usageGroup() {
     const u = state.usage ?? state.usageTotals?.month;
     if (!u || (!u.requests && !u.tokens)) return null;
@@ -383,21 +407,56 @@
     const days = (state.usageHistory ?? []).slice(-7);
     const max = Math.max(1, ...days.map((d) => d.tokens));
     const week = state.usageTotals?.week, month = state.usageTotals?.month;
-    const totals = week && month ? `7 days ${tokens(week.tokens)} · 30 days ${tokens(month.tokens)}` : state.usage ? 'Today' : '30 days';
-    // The week as one row of short columns, so Recent keeps its room on Home; each day's count is in its tooltip.
-    const day = (d) => {
-      const name = new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' }), said = `${name}: ${tokens(d.tokens)} tokens`;
-      const bar = el('span', { className: 'usage-bar' });
-      bar.style.height = d.tokens ? `${Math.max(8, Math.round((d.tokens / max) * 100))}%` : '0';
-      return el('li', { className: 'usage-day', 'data-tip': said },
-        el('span', { className: 'usage-track', 'aria-hidden': 'true' }, bar),
-        el('span', { className: 'd', 'aria-hidden': 'true', textContent: name.slice(0, 2) }),
-        el('span', { className: 'sr-only', textContent: said }));
-    };
+    const sum7 = days.reduce((n, d) => n + (d.tokens || 0), 0);
+    const hero = week?.tokens || sum7;
+    const over = month?.tokens ? `${tokens(month.tokens)} over 30 days` : (state.usage ? 'Today' : null);
+    const now = new Date(), pad = (n) => String(n).padStart(2, '0');
+    const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const name = (d) => new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
+    // One point per day, inset from the edges so the labels sit under them. A smooth curve through
+    // the points with a fill beneath, drawn in a 100x60 box that stretches to the card's width
+    // (stroke stays hairline via vector-effect; today's dot is HTML so the stretch can't warp it).
+    const n = days.length;
+    const W = 100, H = 60;
+    const x = (i) => (n <= 1 ? W / 2 : 3 + (i / (n - 1)) * 94);
+    const amp = (d) => Math.max(0.05, (d.tokens || 0) / max);
+    const y = (d) => H - 4 - amp(d) * (H - 14);
+    let line = '';
+    if (n) {
+      line = `M${x(0).toFixed(2)},${y(days[0]).toFixed(2)}`;
+      for (let i = 1; i < n; i++) {
+        const mx = ((x(i - 1) + x(i)) / 2).toFixed(2);
+        line += ` C${mx},${y(days[i - 1]).toFixed(2)} ${mx},${y(days[i]).toFixed(2)} ${x(i).toFixed(2)},${y(days[i]).toFixed(2)}`;
+      }
+    }
+    let chart = null;
+    if (n) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML =
+        `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false">` +
+        `<defs><linearGradient id="tokfill" x1="0" y1="0" x2="0" y2="1">` +
+        `<stop offset="0" stop-color="#5f9dff" stop-opacity=".36"/><stop offset="1" stop-color="#5f9dff" stop-opacity="0"/>` +
+        `</linearGradient></defs>` +
+        `<path d="${line} L${x(n - 1).toFixed(2)},${H} L${x(0).toFixed(2)},${H} Z" fill="url(#tokfill)"/>` +
+        `<path d="${line}" fill="none" stroke="#9cc4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+        `</svg>`;
+      chart = el('div', { className: 'tokchart' }, tpl.content.firstElementChild,
+        days.map((d, i) => d.day === todayKey
+          ? el('i', { className: 'tok-dot', style: `left:${x(i)}%; bottom:${(H - y(d) - 3).toFixed(1)}px` })
+          : null),
+        // Hover any day for its count; the tip box already knows how to find these.
+        el('div', { className: 'tok-hits' }, days.map((d) => el('span', {
+          'data-tip': `${name(d)}: ${tokens(d.tokens)} tokens` }))),
+        el('div', { className: 'tok-days' }, days.map((d, i) => el('span', {
+          className: d.day === todayKey ? 'on' : null, style: `left:${x(i)}%`,
+          textContent: name(d).slice(0, 2) }))));
+    }
     return el('div', { className: 'group usage-group' },
-      el('div', { className: 'usage-row' },
-        el('div', { className: 'ghead' }, el('h2', { textContent: 'Tokens' }), el('p', { textContent: totals })),
-        days.some((d) => d.tokens) ? el('ul', { className: 'usage-week', 'aria-label': 'Tokens used each day, last 7 days' }, days.map(day)) : null),
+      el('div', { className: 'usage-head' },
+        el('span', { className: 'usage-label', textContent: 'Tokens, last 7 days' }),
+        over ? el('span', { className: 'usage-over', textContent: over }) : null),
+      el('p', { className: 'usage-hero', textContent: tokens(hero) }),
+      chart,
       el('div', { className: 'usage-cards' },
         card('Input', tokens(u.input)),
         card('Output', tokens(u.out)),
@@ -405,13 +464,65 @@
         card('Requests', String(u.requests))));
   }
   function recentList() {
-    const { box, nav } = paged('recent', state.recent, (r) => el('li', { className: `item ${r.kind}` },
+    // Home has room for the hero and the meter, so the recent list takes what is left and the page
+    // scrolls (a paged box here would be squeezed to nothing by the two blocks around it).
+    const rows = state.recent ?? [];
+    const row = (r) => el('li', { className: `item ${r.kind}` },
       el('span', { className: 'mark', 'aria-hidden': 'true' }),
       el('span', { className: 'text', dir: 'auto', textContent: r.kind === 'ask' ? `“${r.text}”` : r.text, title: r.text }),
-      el('span', { className: 'meta', textContent: ago(r.at) })), { label: 'Recent' });
+      el('span', { className: 'meta', textContent: ago(r.at) }));
     return [
-      el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('h2', { textContent: 'Recent' })), box),
-      foot(null, nav),
+      el('div', { className: 'group' },
+        el('div', { className: 'ghead' }, el('h2', { textContent: 'Recent' })),
+        rows.length ? el('ul', { className: 'list', 'aria-label': 'Recent' }, rows.map(row))
+          : el('p', { className: 'empty', textContent: EMPTY }),
+        // Every request has a fuller page: the plan it set out, what it did under it, and the reply for scrollback.
+        ...(rows.length ? [link('See all activity', () => show('activity'), { k: 'recent-all' })] : [])),
+    ];
+  }
+
+  // ---------------------------------------------------------------- Activity
+  // One row per request, newest first: what was asked, how long it took and how it went. Opening it shows the
+  // plan it set out, the tools that ran under it and the reply itself, kept for scrollback.
+  function activityPage() {
+    const rows = state.timeline ?? [];
+    // How long it took, in the panel's plain units: seconds under a minute, minutes after that.
+    const took = (ms) => (ms < 1000 ? 'under a second' : ms < 60_000 ? `${Math.round(ms / 1000)}s`
+      : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
+    const block = (label, cls, kids) => (kids?.length
+      ? el('div', { className: `turn-sec ${cls}` }, el('span', { className: 'turn-label', textContent: label }), ...kids) : null);
+    const row = (r) => {
+      const id = `turn:${r.at}`;
+      const isOpen = !!ui.actOpen[id];
+      const live = r.ok == null;
+      // The mark keeps the list's quote bars (it's the question they asked); the meta says how it went.
+      const meta = live ? 'working…' : r.ok === false ? `didn’t finish · ${ago(r.at)}`
+        : r.ms ? `${ago(r.at)} · ${took(r.ms)}` : ago(r.at);
+      const head = el('button', {
+        className: 'turn-head', type: 'button', 'aria-expanded': String(isOpen), 'data-k': id,
+        on: { click: () => {
+          if (ui.actOpen[id]) shutBlock(id, () => { if (ui.actOpen[id]) { delete ui.actOpen[id]; render(id); } });
+          else { ui.actOpen[id] = true; render(id); }
+        } },
+      },
+        el('span', { className: 'mark', 'aria-hidden': 'true' }),
+        el('span', { className: 'text', dir: 'auto', textContent: `“${r.text}”`, title: r.text }),
+        el('span', { className: `meta${live ? ' live' : ''}`, textContent: meta }));
+      const body = el('div', { className: 'turn-body', 'data-anim': id, hidden: !isOpen },
+        block('Plan', 'turn-steps', r.steps?.map((s) => el('div', { className: 'turn-step', dir: 'auto', textContent: s }))),
+        block('What it did', 'turn-did', r.did?.map((d) => el('div', { className: 'turn-step', dir: 'auto', textContent: d }))),
+        block('Answer', 'turn-reply', r.reply ? [el('p', { dir: 'auto', textContent: r.reply })] : null),
+        // A request still going, or one whose answer never showed (a Stop before any words): say so.
+        !r.reply ? el('p', { className: 'empty', textContent: live ? 'Still working…' : 'No reply shown.' }) : null);
+      return el('li', { className: `item turn ask${live ? ' live' : r.ok === false ? ' failed' : ''}` }, head, body);
+    };
+    return [
+      el('div', { className: 'group' },
+        el('div', { className: 'ghead' },
+          el('h2', { textContent: 'Activity' }),
+          el('p', { textContent: 'Every request, with the plan it made and the answer it gave.' })),
+        rows.length ? el('ul', { className: 'list', 'aria-label': 'Activity' }, rows.map(row))
+          : el('p', { className: 'empty', textContent: 'Nothing yet — what I do for you shows up here, one request at a time.' })),
     ];
   }
 
@@ -481,21 +592,48 @@
   const ABILITY_TABS = [['skills', 'Skills'], ['connections', 'Connections'], ['routines', 'Routines']];
   function abilitiesPage() {
     const t = pageTab('abilities', ABILITY_TABS);
-    const head = el('div', { className: 'mhead' }, tabRow('Abilities', 'ab-panel', ABILITY_TABS, t, (id) => { ui.tabs.abilities = id; }));
-    const { body, foot: end } = t === 'connections' ? connectionsTab() : t === 'routines' ? routinesTab() : skillList();
+    const head = el('div', { className: 'mhead' }, tabRow('Abilities', 'ab-panel', ABILITY_TABS, t, (id) => { ui.tabs.abilities = id; }), tellLink());
+    const { body, foot: end } = t === 'connections' ? appsTab() : t === 'routines' ? routinesTab() : skillList();
     return [head, tabPanel('ab-panel', t, ...body), end];
   }
   // How-tos I learned (by asking me to remember how, or on my own after a long task that worked). View opens the file;
   // Remove, like the other Abilities tabs (Forget is for what I remember about them).
+  // Two ways to get one in: bring it in from a link, a repo or a skills.sh page, or have Base-1 write it from
+  // something you just showed it. Both open the ask box with the sentence already written.
   function skillList() {
     const k = state.skills ?? [];
+    const goImport = () => {
+      const box = document.getElementById('skill-src');
+      const v = box?.value.trim();
+      if (!v) { box?.focus(); note('Paste a link, a repo or a skills.sh page first.', true); return; }
+      ui.imp = false;
+      render('skill-import');
+      act(`tell:${encodeURIComponent(`Install this skill: ${v}`)}`, true);
+    };
+    const addRow = el('div', { className: 'group' },
+      el('div', { className: 'ghead' }, el('h2', { textContent: 'Get a skill' }),
+        el('p', { textContent: 'Bring one in, or have me write one from something you just showed me.' })),
+      el('div', { className: 'actions' },
+        btn(ui.imp ? 'Close' : 'Import skill', () => { ui.imp = !ui.imp; disarm(); render('skill-import'); },
+          { k: 'skill-import', aria: ui.imp ? 'Close the import field' : 'Import a skill from a link, a repo or a skills.sh page' }),
+        btn('Create with Base', () => act(`tell:${encodeURIComponent('Remember how to do this: ')}`, true),
+          { k: 'skill-create', aria: 'Have Base-1 write a skill from something you just did' })),
+      ui.imp ? el('div', { className: 'keyform', 'data-anim': 'skill-import' },
+        el('span', { className: 'px field' },
+          el('input', { type: 'text', id: 'skill-src', placeholder: 'github.com/you/repo, a link, or a skills.sh page',
+            'aria-label': 'Where the skill comes from', autocomplete: 'off', spellcheck: false,
+            on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); goImport(); } else if (e.key === 'Escape') { e.stopPropagation(); ui.imp = false; render('skill-import'); } } } })),
+        btn('Import', goImport, { kind: 'primary', k: 'skill-import-go' })) : null);
     const { box, nav } = paged('skills', k, (x) => el('li', { className: 'item mem' },
       el('span', { className: 'text', dir: 'auto', title: x.description }, x.name, el('small', { textContent: x.description })),
       el('span', { className: 'row-btns' },
         link('View', () => act(`skill:view:${x.slug}`, true), { k: `skill:view:${x.slug}`, aria: `View the skill ${x.name}` }),
         armed('Remove', 'Confirm', `skill:forget:${x.slug}`, `skill:forget:${x.slug}`, `Remove the skill ${x.name}`))),
     { label: 'Skills', empty: `None yet. Say “remember how to do this” after I've done something.` });
-    return { body: [el('div', { className: 'group paged' }, box)], foot: foot(k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null, nav) };
+    return {
+      body: [addRow, el('div', { className: 'group paged' }, box)],
+      foot: foot(k.length ? el('p', { className: 'usage', textContent: `${k.length} skill${k.length === 1 ? '' : 's'}` }) : null, nav),
+    };
   }
   function factList() {
     const f = state.facts, q = ui.q.trim().toLowerCase();
@@ -559,8 +697,6 @@
   const changeKey = (p) => link(ui.key === p.id ? 'Cancel' : p.keySaved ? 'Change key' : 'Add key', () => toggleKey(p.id),
     { k: `addkey:${p.id}`, aria: `${p.keySaved ? 'Change the' : 'Add a'} ${p.label} API key` });
 
-  // Settings, one page per concern.
-  const SIZE_TIPS = { default: 'My full size.', small: 'Half my size, so I take less of your screen.', cursor: 'I become a little arrow pointer, like your cursor.' };
   // The runnable models, one optgroup per signed-in provider, values 'provider:modelId'; `current` is the selected one ('' for none).
   // text: also the models that can't see images, in their own group per provider (subagents only).
   const modelOptgroups = (current, text = false) => state.providers.filter((p) => p.on).flatMap((p) => [
@@ -639,7 +775,7 @@
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
     const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
-    const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
+    const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }), tellLink());
     if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
     return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
@@ -713,7 +849,12 @@
   }
   // A local server: connected (a lit dot) or not, its address if it was added, and why its models aren't in the
   // Model menu (not running, or none can see images). Ollama and LM Studio disconnect; added ones are removed.
+  const CLOUD_META = {
+    'ollama-cloud': { placeholder: 'Ollama Cloud API key', desc: 'Hosted models · uses your Ollama Cloud API key', help: 'This connects directly to Ollama Cloud. A local Ollama installation is not required.' },
+    'nvidia-nim': { placeholder: 'NVIDIA NIM API key', desc: 'NVIDIA models · uses your NVIDIA NIM API key', help: 'Connects directly to NVIDIA NIM and loads only NVIDIA models (such as nvidia/nemotron-3-ultra-550b-a55b).' },
+  };
   function serverRow(x) {
+    if (CLOUD_META[x.id]) return cloudKeyRow(x, CLOUD_META[x.id]);
     const remove = armed(x.custom ? 'Remove' : 'Disconnect', 'Confirm', `local:remove:${x.id}`, `local:remove:${x.id}`, `${x.custom ? 'Remove' : 'Disconnect'} ${x.label}`);
     return el('li', { className: 'acct' },
       el('div', { className: 'setting' },
@@ -721,6 +862,35 @@
         el('span', { className: 'acct-name' }, el('span', { className: 'acct-label', 'data-tip': x.baseUrl ?? null, tabIndex: x.baseUrl ? 0 : null, 'aria-describedby': x.baseUrl ? `addr-${x.id}` : null }, x.label, x.baseUrl ? el('span', { className: 'sr-only', id: `addr-${x.id}`, textContent: x.baseUrl }) : null),
           x.on ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected', 'data-tip': 'Connected' }) : null),
         el('span', { className: 'row-btns' }, x.on ? remove : x.custom ? el('span', { className: 'links' }, connect(x), remove) : connect(x))),
+      x.note ? el('p', { className: 'empty note', textContent: x.note }) : null);
+  }
+  // Cloud inference (Ollama Cloud, NVIDIA NIM) asks for its own API key instead of probing a local daemon.
+  function cloudKeyRow(x, meta) {
+    const keyId = `${x.id}-key`, open = ui.key === keyId;
+    const save = () => {
+      const key = (ui.cloudKeys[x.id] ?? '').trim();
+      if (!key) return $(`key-${keyId}`)?.focus();
+      send({ type: 'panel_cloud_key', id: x.id, key });
+      ui.cloudKeys[x.id] = '';
+    };
+    return el('li', { className: `acct${open ? ' open' : ''}` },
+      el('div', { className: 'setting' },
+        el('span', { className: 'acct-name' }, x.label, x.on ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected', 'data-tip': 'Connected' }) : null,
+          el('small', { textContent: meta.desc })),
+        el('span', { className: 'row-btns' },
+          link(open ? 'Cancel' : x.on ? 'Change key' : 'Add key', () => toggleKey(keyId), { k: `addkey:${keyId}`, aria: open ? `Cancel ${x.label} key entry` : `Add a ${x.label} API key` }),
+          x.on && !open ? armed('Disconnect', 'Confirm', `local:remove:${x.id}`, `local:remove:${x.id}`, `Disconnect ${x.label}`) : null)),
+      open ? el('div', { className: 'addserver', 'data-anim': `key-${keyId}` },
+        el('div', { className: 'keyform' },
+          el('span', { className: 'px field' }, el('input', {
+            id: `key-${keyId}`, type: 'password', value: ui.cloudKeys[x.id] ?? '', placeholder: meta.placeholder, 'aria-label': meta.placeholder, autocomplete: 'off', maxLength: 1000,
+            on: {
+              input: (e) => { ui.cloudKeys[x.id] = e.target.value; },
+              keydown: (e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') { e.stopPropagation(); closeKey(); } },
+            },
+          })),
+          btn('Save & connect', save, { k: `save:${keyId}` })),
+        el('p', { className: 'why wrap', textContent: meta.help })) : null,
       x.note ? el('p', { className: 'empty note', textContent: x.note }) : null);
   }
   // Any other OpenAI-compatible server (llama.cpp, vLLM, oMLX…): a name, its address, a key if it needs one, and
@@ -746,41 +916,6 @@
         el('div', { className: 'keyform' }, field(`key-${ADD}`, 'label', 'Server name', { placeholder: 'Name', max: 40 }), field(`${ADD}-url`, 'url', 'Server address', { placeholder: 'http://127.0.0.1:8080', max: 500 })),
         el('div', { className: 'keyform' }, field(`${ADD}-key`, 'key', 'API key (optional)', { type: 'password', max: 1000 }), btn('Save', save, { k: `save:${ADD}` })),
         toggle('Its models can see images', 'Most servers don\'t say, so tell me.', a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
-  }
-  function appearancePage() {
-    const tabs = [['look', 'Look'], ['size', 'Size']], t = pageTab('appearance', tabs);
-    const head = el('div', { className: 'mhead' }, tabRow('Appearance', 'look-panel', tabs, t, (id) => { ui.tabs.appearance = id; }));
-    return [head, tabPanel('look-panel', t, t === 'look'
-      ? group(null, 'Each look has its own name and voice.', null, lookTiles())
-      : group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)))];
-  }
-  // The looks as live tiles: each one's character, playing, at the size picked below. Kept between renders (a state update mustn't restart
-  // them); hovering or focusing one makes it wave; picking it makes it cheer.
-  const tiles = new Map();
-  function lookTiles() {
-    const g = tiles.get('_group') ?? el('div', { className: 'looks', role: 'radiogroup', 'aria-label': 'Look' });
-    tiles.set('_group', g);
-    g.replaceChildren(...state.looks.map(([id, name]) => {
-      let t = tiles.get(id);
-      if (!t) {
-        const cv = el('canvas', { 'aria-hidden': 'true' });
-        const b = el('button', { className: 'px looktile', type: 'button', role: 'radio', 'data-k': `look:${id}` }, cv, el('span', { className: 'name', textContent: name }));
-        const r = liveRoamie(cv, 104, 76, { look: id, y: 0.55, form: state.size });
-        t = { b, r, waved: 0 };
-        const wave = () => { if (r && Date.now() - t.waved > 3500) { t.waved = Date.now(); r.act('wave'); } };
-        b.addEventListener('pointerenter', wave);
-        b.addEventListener('focus', () => b.matches(':focus-visible') && wave());
-        b.addEventListener('click', () => { if (state.look !== id) { r?.act('hype'); act(`look:${id}`); } });
-        tiles.set(id, t);
-        r?.appear('crt');
-      }
-      t.r?.setForm(state.size);
-      const on = state.look === id;
-      t.b.setAttribute('aria-checked', String(on)); t.b.tabIndex = on ? 0 : -1;
-      t.b.dataset.tip = on ? `I'm ${name} now.` : `Switch me to ${name}, with ${name}'s own voice.`;
-      return t.b;
-    }));
-    return g;
   }
   // VoiceStudio on this computer: whether it's ready (or exactly why not), its engine, the voice, and Check again.
   function studioRows() {
@@ -817,6 +952,17 @@
     });
     show(Number(range.value));
     return el('div', { className: 'effort' }, el('p', { className: 'sub', textContent: 'Volume' }), range, said);
+  }
+  // ---------------------------------------------------------------- Voice: speaking and listening, one section
+  // What comes out and what goes in are the same subject — your voice — so they live together now, two
+  // tabs in one section instead of two sections in the nav.
+  function voicePage() {
+    const tabs = [['speak', 'Speaking'], ['listen', 'Listening']];
+    const t = pageTab('voice', tabs);
+    return [
+      el('div', { className: 'mhead' }, tabRow('Voice', 'voice-panel', tabs, t, (id) => { ui.tabs.voice = id; }), tellLink()),
+      tabPanel('voice-panel', t, ...(t === 'speak' ? speakingPage() : listeningGroups())),
+    ];
   }
   function speakingPage() {
     // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
@@ -901,23 +1047,21 @@
   // Wayland: the commands to bind to keys in the desktop's settings (no app may hold its own shortcuts there).
   // A command shows only after copying it failed, so it can be copied by hand.
   const BIND_ROWS = [['talk', 'Talk to me'], ['summon', 'Show or hide me'], ['ask', 'Ask me'], ['list', 'Your list'], ['panel', 'This panel']];
-  // Talking to me, and when the mic opens without a key.
-  function listeningPage() {
+  // Talking to me, and when the mic opens without a key: both halves of Listening, stacked under its tab.
+  function listeningGroups() {
     const v = state.voice;
     if (!v) return [group('Listening', 'Voice input isn’t available on this computer.', null)];
     const needs = (hint) => (v.on ? hint : 'Needs Voice control on');
-    const tabs = [['talking', 'Talking'], ['handsfree', 'Hands-free']], t = pageTab('listening', tabs);
-    const head = el('div', { className: 'mhead' }, tabRow('Listening', 'listen-panel', tabs, t, (id) => { ui.tabs.listening = id; }));
-    return [head, tabPanel('listen-panel', t, t === 'talking'
-      ? group(null, 'Speak instead of typing.', null,
+    return [
+      group('Talking', 'Speak instead of typing.', null,
         toggle('Voice control', v.download
           ? (v.download.status === 'downloading' ? `Downloading the voice model… ${v.download.pct}%` : v.download.status === 'error' ? 'The download failed' : `Needs a ${v.download.size} download`)
           : v.keys ? `Hold ${v.keys} to talk` : 'Press your talk shortcut to talk', v.on, () => act('voice'), 'voice'),
         v.download && v.download.status !== 'downloading' ? el('div', { className: 'links' }, link(v.download.status === 'error' ? 'Retry the download' : `Download (${v.download.size})`, () => act('voicedl'), { k: 'voicedl' })) : null,
         micPicker(v),
         v.mac ? toggle('Mute Mac while talking', 'Other sounds go quiet while you talk', v.mute, () => act('mutetalk'), 'mutetalk') : null,
-        v.mac && v.on ? speakPicker(v) : null)
-      : group(null, 'When the mic opens without a key.', null,
+        v.mac && v.on ? speakPicker(v) : null),
+      group('Hands-free', 'When the mic opens without a key.', null,
         toggle('Auto-listen', needs(v.listenEvery ? 'Mic opens after every spoken reply.' : 'Mic opens when I ask you something.'), v.autoListen, () => act('autolisten'), 'autolisten'),
         v.autoListen && v.listenChoices ? el('div', { className: 'reveal', 'data-anim': 'listen-more' },
           toggle('After every reply', needs('Not just questions, so you can keep talking.'), v.listenEvery, () => act('listenevery'), 'listenevery'),
@@ -926,7 +1070,8 @@
         toggle('Listen after reminders', needs('Mic opens after a reminder, so you can say “snooze 10 minutes”.'), v.snoozeListen, () => act('snoozelisten'), 'snoozelisten'),
         v.wake ? toggle('Wake word', needs(`Say “Hey ${v.wakeName || 'Roamies'}” to talk. Mic stays on.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
         v.wake ? el('div', { className: 'setting' }, el('span', {}, 'Wake word name', el('small', { textContent: `Hey ${v.wakeName || 'Roamies'}` })),
-          link('Change', () => act('wakename'), { k: 'wakename', aria: 'Change the wake word name' })) : null))];
+          link('Change', () => act('wakename'), { k: 'wakename', aria: 'Change the wake word name' })) : null),
+    ];
   }
   // The keys that work from anywhere. On Wayland no app may hold its own, so it lists the commands to bind instead.
   const SHORTCUT_LABELS = { summon: 'Show or hide me', snap: 'Ask about an area', list: 'Your list' };
@@ -954,6 +1099,8 @@
             el('span', {}, label, el('small', { textContent: rec ? 'Press the new keys…' : words, 'aria-live': rec ? 'polite' : null })),
             link(rec ? 'Cancel' : 'Change', () => { ui.rec = rec ? null : id; render(`rec-${id}`); }, { k: `rec-${id}`, aria: rec ? `Stop changing the keys for ${label.toLowerCase()}` : `Change the keys for ${label.toLowerCase()}` }));
         })),
+      tellBase('Anything on these pages, said out loud or typed.',
+        ['Hold different keys to talk', 'Turn off type-to-ask']),
     ];
   }
   // Things I do on my own through the day.
@@ -983,51 +1130,92 @@
           link(j.paused ? 'Resume' : 'Pause', () => act(`job:${j.paused ? 'resume' : 'pause'}:${j.id}`), { k: `job:pause:${j.id}`, aria: `${j.paused ? 'Resume' : 'Pause'} ${j.title}` }),
           armed('Remove', 'Confirm', `job:remove:${j.id}`, `job:remove:${j.id}`, `Remove ${j.title}`))))) : el('p', { className: 'empty', textContent: 'No scheduled jobs yet.' }));
   }
-  // Apps and services I use through their MCP servers. They're added by asking me (I find the server, ask before
-  // connecting, and take any key in the chat input); here they're switched off, signed in to or removed.
-  const CONN_STATE = { connected: (x) => `Connected · ${x.toolCount} tool${x.toolCount === 1 ? '' : 's'}`, 'needs-login': () => 'Needs sign-in', 'needs-key': (x) => `Needs a key${x.error ? ` (${x.error.replace(/^needs /, '')})` : ''}`,
-    error: (x) => `Not working: ${x.error ?? 'no answer'}`, off: () => 'Off', connecting: () => 'Connecting…', idle: () => 'Not connected yet' };
-  function connectionsTab() {
-    const list = state.connections ?? [];
-    const { box, nav } = paged('connections', list, (x) => {
-      const bad = x.state === 'error' || x.state === 'needs-key' || x.state === 'needs-login';
-      // Two lines: the connection and its switch, then its approval and actions (one row was too tight at 560px).
-      const always = state.trustAll || x.trust === 'always';
-      return el('li', { className: 'acct conn' },
-        el('div', { className: 'setting' },
-          el('span', { id: `lbl-mcp-${x.name}` }, el('span', { className: 'acct-name' }, x.name, x.state === 'connected' ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected', 'data-tip': 'Connected' }) : null),
-            el('small', { className: bad ? 'late' : '', textContent: (CONN_STATE[x.state] ?? CONN_STATE.idle)(x), title: x.where })),
-          el('button', { className: 'px switch', type: 'button', role: 'switch', 'aria-checked': String(!!x.enabled), 'aria-labelledby': `lbl-mcp-${x.name}`, 'data-k': `mcp:sw:${x.name}`,
-            on: { click: () => act(`mcp:${x.enabled ? 'off' : 'on'}:${x.name}`) } })),
-        el('div', { className: 'conn-acts' },
-          el('label', { className: 'conn-trust' }, el('span', { textContent: 'Approval' }),
-            el('span', { className: 'px field select' },
-              el('select', { 'aria-label': `Approval for ${x.name}`, 'data-k': `mcp:trust:${x.name}`, disabled: !!state.trustAll,
-                title: state.trustAll ? 'Allow every connection is on' : null,
-                on: { change: (e) => act(`mcp:trust:${x.name}:${e.target.value}`) } },
-                el('option', { value: 'ask', textContent: 'Ask first', selected: !always }),
-                el('option', { value: 'always', textContent: 'Always allow', selected: always })))),
-          el('span', { className: 'row-btns' },
-            x.state === 'needs-login' ? link('Sign in', () => act(`mcp:login:${x.name}`, true), { k: `mcp:login:${x.name}`, aria: `Sign in to ${x.name}` }) : null,
-            armed('Remove', 'Confirm', `mcp:remove:${x.name}`, `mcp:remove:${x.name}`, `Remove the ${x.name} connection and its keys`))));
-    }, { label: 'Connections', empty: 'No apps connected yet.' });
+  // ---------------------------------------------------------------- Connections
+  // There is nothing to browse here: say what you want connected and Base-1 finds the server, asks for
+  // the sign-in and does the rest. One line into the ask box, and Enter is all that is left.
+  function appsTab() {
     return {
       body: [
-        group(null, 'Apps like Linear and Notion I can use for you.', null,
-          toggle('Allow every connection', 'No asking first. Deleting, sending or paying still asks.', !!state.trustAll, () => act('mcp:trustall'), 'trustall')),
-        el('div', { className: 'group paged' }, box),
+        group('Connect something', 'Say what you want connected and I\u2019ll take it from there.', null,
+          el('div', { className: 'actions' },
+            btn('Tell Base what you wanna connect', () => act('askconnect', true),
+              { kind: 'primary', k: 'askconnect', aria: 'Ask Base-1 to connect an app or service' }))),
       ],
-      foot: foot(btn('Connect an app', () => act('askconnect', true), { k: 'askconnect' }), nav),
+      foot: null,
     };
   }
-  // What I may do, and when I start.
+  // ---------------------------------------------------------------- Island: how the panel itself looks
+  // The panel IS the dynamic island, so it gets the island's own controls: a shape to start from, then the
+  // details underneath. All of it is CSS custom properties on the frame, so it restyles as you turn a knob.
+  const ISLAND_PRESETS = [
+    ['iphone', 'iPhone', 'The capsule that drops from the notch: deep corners, a wide inset, light across the top.'],
+    ['mac', 'Mac', 'A window from the menu bar: shallow corners, hugging the edge, quieter light.'],
+    ['soft', 'Soft', 'Between the two: rounded, close in, almost no glow.'],
+  ];
+  const ISLAND_KNOBS = {
+    iphone: { r: 48, m: 12, sheen: 100, ring: 100 },
+    mac: { r: 22, m: 4, sheen: 40, ring: 35 },
+    soft: { r: 34, m: 8, sheen: 60, ring: 15 },
+  };
+  const island = { preset: 'iphone', ...ISLAND_KNOBS.iphone };
+  try { Object.assign(island, JSON.parse(localStorage.getItem('base.island') || '{}')); } catch { /* first run */ }
+  applyIsland(); // before anything is drawn, so the saved shape is there from the first frame
+  function applyIsland() {
+    const f = $('frame');
+    f.style.setProperty('--isl-r', `${island.r}px`);
+    f.style.setProperty('--isl-m', `${island.m}px`);
+    f.style.setProperty('--isl-sheen', String(island.sheen / 100));
+    f.style.setProperty('--isl-ring', String(island.ring / 100));
+    f.dataset.island = island.preset;
+  }
+  const saveIsland = () => { try { localStorage.setItem('base.island', JSON.stringify(island)); } catch { /* no storage */ } };
+  // One knob: a slim slider with its value beside it. Moving it lets go of the preset — nothing is ticked
+  // again until a preset is picked — and the panel restyles as the slider moves.
+  function islandRange(label, hint, key, min, max, unit) {
+    const val = island[key];
+    const said = el('p', { className: 'effort-none', textContent: `${val}${unit}` });
+    const range = el('input', {
+      type: 'range', className: 'effort-range', min: String(min), max: String(max), step: '1', value: String(val),
+      style: `--p:${(val - min) / (max - min)}`, 'data-k': `isl:${key}`, 'aria-label': label,
+      on: { input: (e) => {
+        island[key] = Number(e.target.value); island.preset = 'custom';
+        e.target.style.setProperty('--p', String((island[key] - min) / (max - min)));
+        said.textContent = `${island[key]}${unit}`;
+        applyIsland(); saveIsland();
+        for (const b of document.querySelectorAll('[data-k^="islandstyle:"]')) b.setAttribute('aria-checked', 'false');
+      } },
+    });
+    return el('div', { className: 'effort' }, el('p', { className: 'sub', textContent: label, title: hint }), range, said);
+  }
+  // Changing a setting should be as easy as saying it: each line opens the ask box with the sentence
+  // already written, so Enter is all that's left. ('Write your own' opens the box empty.)
+  function tellBase(hint, examples) {
+    const say = (text) => act(`tell:${encodeURIComponent(text)}`, true);
+    return group('Tell Base', hint, null,
+      el('div', { className: 'actions' },
+        examples.map((x) => btn(x, () => say(x), { k: `tell:${x}`, title: `Ask: ${x}` })),
+        btn('Write your own…', () => say(''), { kind: 'primary', k: 'tell', aria: 'Ask Base-1 to change a setting' })));
+  }
+  // The same offer, one line, in the head of the pages that have no room for the whole group.
+  function tellLink() {
+    return link('Tell Base', () => act('tell:', true),
+      { k: 'tell', aria: 'Ask Base-1 to change a setting', title: 'Say the change instead of hunting for it' });
+  }
+  // What I may do, and when I start — with the island's own controls folded in (the panel IS the dynamic
+  // island): how the capsule is drawn when it's picked, a shape for the panel to start from, then the
+  // details. The panel shape is all CSS custom properties on the frame, so it restyles as a knob moves.
   function generalPage() {
     return [
       group('General', 'What I may do, and when I start.', null,
         toggle('Sound effects', null, state.sound, () => act('sound'), 'sound'),
         state.notch != null ? group('Where I appear', 'Beside your cursor, or from the top of the screen.', null,
           picks('Where I appear', [['off', 'Beside the cursor'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Notch']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
-            { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' })) : null,
+            { off: 'Everything beside your cursor, as usual.', spread: 'Everything in the notch, widening sideways.', drop: state.notchReal ? 'Everything in a capsule that drops from the notch.' : 'Everything in a capsule at the top of the screen.' }),
+          // The capsule (voice/type mode) itself: the iPhone's Dynamic Island pill, or the Mac's quiet-lit
+          // island (its reply stays inside it). Only shown where there is a capsule to draw.
+          state.notch === 'drop' ? group('Capsule look', 'How the capsule is drawn.', null,
+            picks('Capsule look', [['iphone', 'iPhone'], ['mac', 'Mac']], state.notchSkin ?? 'iphone', (x) => act(`notchskin:${x}`), 'notchskin',
+              { iphone: 'A pill floating Dynamic Island style: deep corners, a gap under the edge, full light.', mac: 'The same island with its light held back — and the reply stays inside it.' })) : null) : null,
         state.gameMode != null ? toggle('Game mode', 'In a fullscreen game, I move to a panel at the edge of the screen.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         toggle('Allow file edits and commands', 'Change files and run commands', state.actions, () => act('actions'), 'actions'),
         state.actions ? toggle('Skip Allow prompts', 'Go ahead without asking first. Blocked steps stay blocked.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
@@ -1037,82 +1225,23 @@
           el('span', {}, 'Sync memory', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Share reminders and memory with your other computer' : state.sync.error ? `Not syncing: ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Sync anyway', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Sync anyway, removing those items on every computer' }) : null,
             link('Stop', () => act('syncstop'), { k: 'syncstop', aria: 'Stop syncing memory' })] : link('Set up', () => act('syncsetup'), { k: 'syncsetup', aria: 'Set up memory sync' })) : null),
+      group('Panel shape', 'A shape to start from. The details below follow the one you pick.', null,
+        picks('Island style', ISLAND_PRESETS.map(([id, name]) => [id, name]), island.preset, (x) => {
+          Object.assign(island, ISLAND_KNOBS[x], { preset: x });
+          applyIsland(); saveIsland(); render(`islandstyle:${x}`);
+        }, 'islandstyle', Object.fromEntries(ISLAND_PRESETS.map(([id, , why]) => [id, why])))),
+      group('Panel details', 'The corner, the inset and the light.', null,
+        islandRange('Corner radius', 'How round the panel’s corners are.', 'r', 12, 56, 'px'),
+        islandRange('Edge inset', 'How far the panel sits from the edge of the screen.', 'm', 0, 24, 'px'),
+        islandRange('Top sheen', 'The soft light across the top of the glass.', 'sheen', 0, 100, '%'),
+        islandRange('Ring glow', 'The cool hairline drawn around the panel.', 'ring', 0, 100, '%')),
+      tellBase('Anything on these pages, said out loud or typed — the panel is drawn here too.',
+        ['Turn on sound effects', 'Allow file edits and commands', 'Open Base-1 at login',
+          'Make the island look like a Mac', 'Round the corners more']),
     ];
   }
-  // Who made Roamies: Ken, live (he's drawn like the looks but isn't one), and where to find him.
-  const KEN = [
-    ['Skool', 'Learn with Ken, or support him', 'https://www.skool.com/kenkai', "Open Ken Kai's Skool community"],
-    ['YouTube', '@kenkaidoesai', 'https://www.youtube.com/@kenkaidoesai', "Open Ken Kai's YouTube channel"],
-    ['TikTok', '@ggkenkai', 'https://www.tiktok.com/@ggkenkai', "Open Ken Kai's TikTok"],
-    ['Source code', 'Open source under AGPL-3.0', 'https://github.com/KenKaiii/Roamies', 'Open the Roamies source code on GitHub'],
-  ];
-  let ken = null;
-  function maker() {
-    if (!ken) {
-      const cv = el('canvas', { 'aria-hidden': 'true' });
-      const r = liveRoamie(cv, 100, 74, { look: 'ken', y: 0.55 });
-      const card = el('div', { className: 'maker' }, cv, el('span', {}, 'Ken Kai', el('small', { textContent: 'Creator of Roamies' })));
-      let waved = 0;
-      card.addEventListener('pointerenter', () => { if (r && Date.now() - waved > 3500) { waved = Date.now(); r.act('wave'); } });
-      r?.appear('crt');
-      ken = card;
-    }
-    return ken;
-  }
-  function aboutPage() {
-    return [
-      group('Made by', null, null, maker(),
-        KEN.map(([label, hint, url, aria]) => el('div', { className: 'setting' },
-          el('span', {}, label, el('small', { textContent: hint })),
-          link('Open', () => send({ type: 'open_link', url }), { k: `ken-${label.toLowerCase()}`, aria })))),
-      group('Help', null, null,
-        el('div', { className: 'links' },
-          link('Setup guide', () => act('setup', true), { k: 'setup' }),
-          link('Show logs', () => act('logs'), { k: 'logs' }),
-          link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
-          // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
-          state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
-    ];
-  }
-
-  // ---------------------------------------------------------------- What's new
-  // One change per row, from whatsnew.json (written with each commit): this update's first, lit, then the rest.
-  // This update: everything since the version they updated from (whatsNewFrom), else this version's own.
-  let news = null;
-  fetch('whatsnew.json').then((r) => r.json()).then((d) => { news = Array.isArray(d?.updates) ? d.updates : []; })
-    .catch(() => { news = []; }).finally(() => { if (state && tab === 'whatsnew') render(); });
-  const KIND = { new: 'New', improved: 'Improved', fixed: 'Fixed', removed: 'Removed' };
-  const later = (a, b) => {
-    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
-    for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-    return false;
-  };
-  function whatsNewPage() {
-    if (!news) return [];
-    const from = state.whatsNewFrom, now = state.version;
-    const fresh = (u) => u.version == null || (from ? later(u.version, from) && !later(u.version, now) : u.version === now);
-    const all = news.flatMap((u) => (u.items ?? []).map((it) => ({ ...it, version: u.version, date: u.date, fresh: fresh(u) })));
-    all.sort((a, b) => b.fresh - a.fresh);
-    const lit = all.filter((r) => r.fresh).length;
-    const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-    const { box, nav } = paged('whatsnew', all, (r) => el('li', { className: `item wn${r.fresh ? ' fresh' : ''}` },
-        el('div', { className: 'wn-top' },
-          el('span', { className: 'wn-title', textContent: r.title }),
-          el('span', { className: `wn-kind k-${r.kind}`, textContent: KIND[r.kind] ?? r.kind })),
-        el('span', { className: 'wn-date', textContent: `${day(r.date)} · ${r.version ? `v${r.version}` : 'Not out yet'}` }),
-        el('p', { className: 'wn-text', textContent: r.text }),
-        r.fresh ? el('span', { className: 'sr-only', textContent: 'In this update.' }) : null),
-    { label: "What's new", empty: 'Nothing here yet.' });
-    return [
-      el('div', { className: 'group paged' }, el('div', { className: 'ghead' },
-        el('h2', {}, "What's new", el('span', { className: 'n', textContent: `v${now}` })),
-        el('p', { textContent: lit ? `The lit ${lit === 1 ? 'one is' : `${lit} are`} what's new in this update.` : 'Everything I changed lately, newest first.' })), box),
-      foot(null, nav),
-    ];
-  }
-
   // ---------------------------------------------------------------- render
-  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, about: aboutPage, whatsnew: whatsNewPage };
+  const PANES = { home, activity: activityPage, memory, abilities: abilitiesPage, model: modelPage, voice: voicePage, shortcuts: shortcutsPage, general: generalPage };
   // Pages by tab name, in a Map so no name can reach an object's built-in methods.
   const PAGES = new Map(Object.entries(PANES));
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
@@ -1125,6 +1254,8 @@
     const keep = focusKey ?? active?.dataset?.k ?? (active?.id?.startsWith('key-') ? active.id : null);
     hideTip();
     const scroll = $('pane-' + tab).closest('.body').scrollTop;
+    // A page that scrolls (Home now, and every settings page) keeps its place through a redraw.
+    const scrollPane = $('pane-' + tab).scrollTop;
     head();
     const pane = $(`pane-${tab}`);
     const same = render.tab === tab; render.tab = tab;
@@ -1138,6 +1269,7 @@
     // Lists show as many rows as fit: drawn once to measure, again if a different number fits.
     if (fit()) draw();
     pane.closest('.body').scrollTop = scroll;
+    pane.scrollTop = scrollPane;
     if (same && !animate) for (const n of pane.querySelectorAll('[data-anim]')) if (shown(n) && !before.has(n.dataset.anim)) grow(n, true);
     // Rows fill in one after another (a page's worth; the rest come with the last), only when it opens or
     // the tab changes, never on the updates that arrive while it's open.
@@ -1165,12 +1297,23 @@
     clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.hidden = true; }, copy ? 20000 : bad ? 9000 : 5000);
   }
 
-  // ---------------------------------------------------------------- sidebar and keys
+  // ---------------------------------------------------------------- the section menu and keys
   const TABS = Object.keys(PANES);
   const navi = (t) => $(`nav-${t}`);
+  // The window that springs out of the hamburger: open or shut. Shutting gives the focus back to the button.
+  const navPop = $('navpop'), navBtn = $('navbtn');
+  let menuOpen = false;
+  function openMenu(open = true) {
+    if (open === menuOpen) return;
+    menuOpen = open;
+    navPop.classList.toggle('open', open);
+    navBtn.setAttribute('aria-expanded', String(open));
+  }
   function show(name, focus = false) {
     // Pages that became Abilities tabs (and Memory's old Skills tab) open that tab.
     if (ABILITY_TABS.some(([id]) => id === name)) { ui.tabs.abilities = name; name = 'abilities'; }
+    // Speaking and Listening are one section now: either name opens Voice.
+    if (name === 'speaking' || name === 'listening') name = 'voice';
     if (!Object.hasOwn(PANES, name)) name = name === 'settings' ? 'model' : 'home';
     const changed = name !== tab;
     if (!changed && !focus) return;
@@ -1180,20 +1323,39 @@
       if (t === name) navi(t).setAttribute('aria-current', 'page'); else navi(t).removeAttribute('aria-current');
       $(`pane-${t}`).hidden = t !== name;
     }
+    markPills(name);
     $('pane-' + name).closest('.body').scrollTop = 0;
+    $('pane-' + name).scrollTop = 0;
     render(null, changed);
     const t = navi(name);
     if (changed) { t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping'); }
-    if (focus) t.focus();
+    // Focus follows the pick: into the window while it's open, onto the button once it's shut.
+    if (focus) (menuOpen ? t : navBtn).focus();
   }
-  document.querySelector('.side').addEventListener('animationend', (e) => e.target.classList.remove('ping'));
-  for (const t of TABS) navi(t).addEventListener('click', () => show(t));
-  // Up and down walk the sidebar (Home and End jump to its ends); Tab goes on into the page.
-  document.querySelector('.side').addEventListener('keydown', (e) => {
+  document.querySelector('.dock').addEventListener('animationend', (e) => e.target.classList.remove('ping'));
+  // Picking a section shuts the window and leaves the focus on the button that opened it.
+  for (const t of TABS) navi(t).addEventListener('click', () => { show(t); openMenu(false); navBtn.focus(); });
+  // The current section is lit; every section you've walked past stays in the list, greyed but visible
+  // (seen), the rest quiet. The frame carries data-tab for per-section looks (Home's big Base-1).
+  const walked = new Set();
+  function markPills(name = tab) {
+    document.getElementById('frame').dataset.tab = name;
+    walked.add(name);
+    for (const t of TABS) navi(t).classList.toggle('seen', walked.has(t));
+  }
+  markPills();
+  // The button opens and shuts the window, and focuses the section you're on so the list can be walked.
+  navBtn.addEventListener('click', () => { openMenu(!menuOpen); if (menuOpen) navi(tab).focus(); });
+  // A click anywhere outside shuts it (the pointerdown listener runs before the button's own click).
+  document.addEventListener('pointerdown', (e) => { if (menuOpen && !e.target.closest('.dock')) openMenu(false); }, true);
+  // In the window: up and down walk the sections (Home and End jump to the ends); Tab goes on into the page.
+  navPop.addEventListener('keydown', (e) => {
     const i = TABS.indexOf(e.target.dataset?.page);
     if (i < 0) return;
     const n = TABS.length;
-    const j = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i + n - 1) % n
+      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
     if (j >= 0) { e.preventDefault(); show(TABS[j], true); }
   });
   // Changing a shortcut on the Shortcuts page: the next key with Control, Option (Alt) or Command (Win) is the new one.
@@ -1213,6 +1375,8 @@
   // Radio groups: arrows move the choice, like the setup guide's.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !e.defaultPrevented && tipFor) { e.preventDefault(); hideTip(); return; }
+    // The section window shuts first; only then does Esc reach the panel.
+    if (e.key === 'Escape' && !e.defaultPrevented && menuOpen) { e.preventDefault(); openMenu(false); navBtn.focus(); return; }
     if (e.key === 'Escape' && !e.defaultPrevented) { const was = ui.arm; if (ui.key) closeKey(); else if (disarm()) render(was ?? undefined); else hide(); return; }
     const tl = e.target.closest?.('[role="tablist"]');
     if (tl && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
@@ -1240,7 +1404,7 @@
   const body = $('frame');
   body.addEventListener('animationend', (e) => {
     if (e.target !== body) return;
-    if (e.animationName === 'crt-on' && body.classList.contains('opening')) body.classList.remove('opening');
+    if ((e.animationName === 'crt-on' || e.animationName === 'island-on') && body.classList.contains('opening')) body.classList.remove('opening');
     else if (e.animationName === 'crt-off' && body.classList.contains('shutting')) { body.classList.remove('shutting'); body.classList.add('shut'); }
   });
   window.__panelOpen = (fromBottom = false) => {
@@ -1248,6 +1412,8 @@
     // The Roamie switches on with the panel, and waves if it's been a while.
     if (avatar) { avatar.kit.vanish(null, true); setTimeout(() => { avatar.appear(); if (Date.now() - seen.opened > 10 * 60e3) setTimeout(() => avatar.act('wave'), 500); seen.opened = Date.now(); }, REDUCED.matches ? 0 : 120); }
     body.classList.toggle('from-bottom', !!fromBottom);
+    // It opens out of the dynamic island at the top of the screen (panel.css: island-on).
+    body.classList.add('from-island');
     if (REDUCED.matches) return render(null, false);
     void body.offsetWidth;
     body.classList.add('opening');
@@ -1289,7 +1455,7 @@
 
   // ---------------------------------------------------------------- browser preview
   function preview() {
-    document.title = 'Roamies panel (preview with sample data)';
+    document.title = 'Base-1 panel (preview with sample data)';
     const at = Date.now(), q = new URLSearchParams(location.search);
     const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
     const s = {
@@ -1323,6 +1489,23 @@
         { at: at - 9.2 * 60e3, kind: 'did', text: 'Looked at your screen' },
         { at: at - 9.4 * 60e3, kind: 'ask', text: 'what does this error mean' },
       ],
+      // Activity: one row per request — the ask, the plan it set out, what ran under it, and its reply for
+      // scrollback (the tail of it). ok is true (finished), false (didn't) or null (still working).
+      timeline: [
+        { at: at - 8e3, kind: 'ask', text: 'tidy up the downloads folder', reply: 'Going through it now — ',
+          steps: ['List the folder', 'Sort by type', 'Move the old ones out of the way'], did: ['Listed your downloads'], ms: 0, ok: null },
+        { at: at - 30e3, kind: 'ask', text: "what's a good name for the new release?",
+          reply: "Base-1 reads well: short, ownable, and it keeps the version in the name. The only other I'd keep in mind is Roamies, which is what the app is called on screen.",
+          steps: ['Check the names already in use', 'Pick three short ones', 'Say why each works'],
+          did: ['Searched the web', 'Read 4 results'], ms: 8200, ok: true },
+        { at: at - 4 * 60e3, kind: 'ask', text: 'what does this error mean', reply: '',
+          steps: null, did: ["Couldn't finish: read budget.xlsx"], ms: 0, ok: false },
+        { at: at - 9.4 * 60e3, kind: 'ask', text: 'summarise yesterday’s mail',
+          reply: 'Three threads need you: the invoice, the hire, and the launch date.',
+          steps: ['Open the inbox', 'Read yesterday’s mail'], did: ['Opened your mail', 'Read 12 messages'], ms: 21_400, ok: true },
+        { at: at - 12 * 60e3, kind: 'ask', text: 'add a reminder for the dentist', reply: 'Set for Monday at 9.',
+          steps: null, did: ['Added a reminder'], ms: 3100, ok: true },
+      ],
       usage: { requests: 14, tokens: 31240, input: 18400, cacheRead: 96500, cacheWrite: 2140, out: 10700 },
       usageHistory: [8, 0, 12, 41, 27, 5, 0, 19, 64, 38, 22, 0, 47, 31].map((k, i) => ({ day: new Date(at - (13 - i) * 864e5).toLocaleDateString('en-CA'), tokens: k * 1000, requests: Math.round(k / 2) })),
       usageTotals: { week: { tokens: 1_420_000, requests: 141 }, month: { tokens: 2_310_000, requests: 230 } },
@@ -1337,7 +1520,7 @@
         { name: 'notion', remote: true, where: 'https://mcp.notion.com/mcp', enabled: true, state: 'needs-login', toolCount: 0, error: 'Requires login.' },
         { name: 'everything', remote: false, where: 'npx -y @modelcontextprotocol/server-everything', enabled: true, state: 'error', toolCount: 0, error: 'spawn npx ENOENT' },
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
-      name: 'Roamie', look: 'classic', looks: [['classic', 'Roamie'], ['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['anime', 'Anime Girl'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
+      name: 'Base-1', look: 'jarvis', looks: [['jarvis', 'Base-1']],
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.
@@ -1363,13 +1546,13 @@
       fallbacks: { on: true, slots: ['gemini:gemini-3.8-flash', ''], limited: [{ label: 'Claude', until: at + 40 * 60e3 }], using: 'gemini:gemini-3.8-flash' },
       // Effort per slot: '' is automatic (low); computer use is set to High, and backup 1 (Gemini, which only thinks at High) too.
       efforts: { default: '', computer: 'high', code: '', agents: '', draw: '', web: '', backup1: 'high', backup2: '' },
-      voice: { on: true, keys: '⌃⌥', ready: true, mac: true, lang: 'auto', langOnline: null, studioSpeak: 'short', mute: true, autoListen: q.has('listen'), listenEvery: false, listenSecs: 8, listenChoices: [3, 5, 8, 10, 15], mics: [{ id: 'BuiltIn', name: 'MacBook Pro Microphone' }, { id: 'airpods', name: 'AirPods Pro' }], mic: '', micAuto: 'MacBook Pro Microphone', wake: !q.has('nowake'), wakeWord: false, wakeName: 'Roamies', download: null }, askKeys: '⌥⌘', brief: { on: true, todoist: false, canTodoist: true }, focus: { until: null, task: '', list: ['YouTube', 'Reddit', 'X', 'Steam', 'Netflix'], custom: false }, sync: { dir: '', at: null, error: null, paused: false }, shortcuts: { talk: { value: 'control+option', pairs: [['control+option', 'Control+Option'], ['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] }, keys: [{ id: 'summon', words: 'Control+Option+S' }, { id: 'snap', words: 'Control+Option+A' }, { id: 'list', words: 'Control+Option+L' }] }, writeKeys: { value: 'option+command', pairs: [['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] },
-      sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true },
+      voice: { on: true, keys: '⌃⌥', ready: true, mac: true, lang: 'auto', langOnline: null, studioSpeak: 'short', mute: true, autoListen: q.has('listen'), listenEvery: false, listenSecs: 8, listenChoices: [3, 5, 8, 10, 15], mics: [{ id: 'BuiltIn', name: 'MacBook Pro Microphone' }, { id: 'airpods', name: 'AirPods Pro' }], mic: '', micAuto: 'MacBook Pro Microphone', wake: !q.has('nowake'), wakeWord: false, wakeName: 'Base', download: null }, askKeys: '⌥⌘', brief: { on: true, todoist: false, canTodoist: true }, focus: { until: null, task: '', list: ['YouTube', 'Reddit', 'X', 'Steam', 'Netflix'], custom: false }, sync: { dir: '', at: null, error: null, paused: false }, shortcuts: { talk: { value: 'control+option', pairs: [['control+option', 'Control+Option'], ['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] }, keys: [{ id: 'summon', words: 'Control+Option+S' }, { id: 'snap', words: 'Control+Option+A' }, { id: 'list', words: 'Control+Option+L' }] }, writeKeys: { value: 'option+command', pairs: [['option+command', 'Option+Command'], ['control+command', 'Control+Command'], ['control+shift', 'Control+Shift'], ['option+shift', 'Option+Shift']] },
+      sound: true, notch: q.has('notch') || q.has('capsule') ? 'drop' : null, notchSkin: 'iphone', notchReal: q.has('notch'), actions: false, skipAllow: false, login: { on: true },
       update: { available: new URLSearchParams(location.search).has('update') && new URLSearchParams(location.search).get('update') !== 'failed' ? '0.9.1' : null, installing: false, checking: false, result: null },
       intro: false,
     };
     if (q.has('busy')) Object.assign(s, { busy: true, status: { state: 'busy', text: 'Reading notes.md' } });
-    if (q.has('empty')) Object.assign(s, { recent: [], facts: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
+    if (q.has('empty')) Object.assign(s, { recent: [], timeline: [], facts: [], commitments: [], jobs: [], skills: [], connections: [], usage: null });
     if (q.has('many')) {
       const things = ['Prefers short answers', 'Drinks oat flat whites', 'Works late on Thursdays', 'Has a cat called Miso', 'Training for a 10k in March', 'Learning Japanese', 'Uses Figma for design', 'Ships on Fridays', 'Allergic to peanuts', 'Sister is called Ana'];
       s.facts = Array.from({ length: 100 }, (_, i) => ({ id: `f${i}`, text: `${things[i % things.length]}${i >= things.length ? ` (${Math.floor(i / things.length) + 1})` : ''}` }));
@@ -1391,9 +1574,6 @@
     };
     if (q.has('studio')) Object.assign(s, { tts: 'voicestudio', studio: STUDIO[q.get('studio')] ?? STUDIO.on });
     if (q.has('uptodate')) s.update.result = { ok: true, at: Date.now() + 60e3 };
-    // ?v=0.1.36&from=0.1.35: What's new as it looks just after updating from one version to the other.
-    if (q.get('v')) s.version = q.get('v');
-    if (q.get('from')) s.whatsNewFrom = q.get('from');
     if (q.get('tab')) setTimeout(() => { if (q.get('mtab')) ui.mtab = q.get('mtab'); if (q.get('atab')) ui.tabs.abilities = q.get('atab'); show(q.get('tab')); }, 0);
     setTimeout(() => window.__panel({ kind: 'state', state: s }), 0);
     return async (cmd, args) => {
@@ -1406,6 +1586,8 @@
       if (id.startsWith('tts:')) { s.tts = id.slice(4); s.studio = s.tts === 'voicestudio' ? STUDIO[q.get('studio')] ?? STUDIO.on : null; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('studiovoice:') && s.studio) { s.studio.voice = id.slice(12) === 'default' ? null : id.slice(12); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'lite') { s.lite = !s.lite; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      // The capsule's skin comes back as new state, as from the sidecar.
+      if (id.startsWith('notchskin:')) { s.notchSkin = id.slice(10) === 'mac' ? 'mac' : 'iphone'; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'hybrid') { s.hybrid.on = !s.hybrid.on; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'backups') { s.fallbacks.on = !s.fallbacks.on; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('effort_')) { const at = id.indexOf(':'); s.efforts[id.slice(7, at)] = id.slice(at + 1); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

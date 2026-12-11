@@ -8,12 +8,17 @@
 // neck stretching and splitting off with a couple of droplets, floats just under the notch and plays with the cursor
 // (the lens watches it, a click folds the reply away or opens it again), then rises back and melts
 // into the notch the same way. 'spread' widens sideways out of the notch instead.
+// Two skins (R.notch.skin): 'iphone' (the default) is the floating Dynamic Island pill — deep corners, a
+// gap under the edge, full light, reply in a card that slides out below; 'mac' is the same island with its light
+// held back (dimmer glow, softer highlight) and the reply kept inside the island itself — it widens and grows
+// down to hold it, rather than sending a second pill outside.
 // The lens shows whichever look is picked (JARVIS's globe, a person, or the Roamie blob). While it speaks, a true
 // waveform of its own voice (voice-out.js samples) runs in the status slot; while it listens, one that follows the mic.
 // Screens without a notch get the same capsule hanging from the top edge, with nothing to hide in at rest.
 // The overlay is click-through, so the host asks Roamie.notchHit(x, y) whether the cursor is over it.
 // API: Roamie.notch.enabled (set by the host from the setting) .active .listen() .level(v) .heard(text) .think(text)
-//      .tool(label) .text(chunk) .done({ speech, rate }) .fail(message) .say(text) .prompt(question, choices, onChoose)
+//      .tool(label) .text(chunk) .trail({ steps, head, final }) .done({ speech, rate }) .fail(message) .say(text)
+//      .prompt(question, choices, onChoose)
 //      .hello(words) .close() .rect()
 (() => {
   const R = window.Roamie;
@@ -23,7 +28,8 @@
   // ---------- look ----------
   const INK = '#dcfff6', ACCENT = '#78ffe2';
   // The LED levels JARVIS is drawn in (12-sidekick.js), level 0 never drawn here: the capsule is the dark.
-  const PAL = [null, 'rgb(14,92,96)', 'rgb(40,196,184)', 'rgb(120,255,226)', 'rgb(230,255,250)'];
+  // The lens paints Base-1's own blue, so the capsule shows the same face as the panel and the cursor.
+  const PAL = [null, 'rgb(17,48,112)', 'rgb(45,118,242)', 'rgb(118,170,255)', 'rgb(216,236,255)'];
   const L = PAL.length - 1;
   // Fillet where the capsule meets the top edge, flowing into the screen like the notch's own corners.
   const FILLET = 9;
@@ -42,7 +48,7 @@
   /* Centred by its left edge (the host sets it from var(--w)), never a percentage translate: WebKit freezes those at
      the size an animation started at, so it came out off-centre. Squash and hover scale are set by the frame loop for
      the same reason (no animation handed to the GPU). */ background: #000; color: var(--ink); border-radius: 0 0 var(--r) var(--r);
-  font: 400 12.5px/20px "Martian Mono", "Roamies Arabic", ui-monospace, Menlo, monospace;
+  font: 400 12.5px/20px "Sterion", "Martian Mono", "Roamies Arabic", ui-monospace, Menlo, monospace;
   pointer-events: none; visibility: hidden; contain: layout style;
   transition: --w .46s cubic-bezier(.22, 1, .36, 1), --h .4s cubic-bezier(.22, 1, .36, 1), --r .4s cubic-bezier(.22, 1, .36, 1),
     top .6s cubic-bezier(.3, 1.35, .5, 1), box-shadow .35s ease, --glow-a .6s ease, --glow-b .6s ease; }
@@ -59,6 +65,11 @@
 /* Drop: a floating pill, no fillets (the neck joins it to the notch instead), a shadow to lift it off the page. */
 .nc.drop::before, .nc.drop::after { display: none; }
 .nc.drop { background: #000; border-radius: var(--r); }
+/* The Mac skin: the same floating island with the light held back — a dimmer glow and a softer top highlight,
+   so it reads calm over a desktop. Same gap under the edge, same deep corners all round; only the drawing
+   changes (the Dynamic Island pill is the default skin). */
+.nc.skin-mac .nc-glow { opacity: calc(.18 + var(--k) * .5); }
+.nc.skin-mac.drop .nc-skin::after { opacity: .45; }
 .nc.drop.compact, .nc.drop.full { box-shadow: 0 12px 32px rgba(0, 0, 0, .34), 0 2px 6px rgba(0, 0, 0, .3), 0 0 0 1px rgba(120, 190, 255, .07); }
 .nc.drop.hot { cursor: pointer; }
 .nc.drop.full.hot { cursor: default; }
@@ -68,7 +79,8 @@
 .nc.drop .nc-status { justify-self: end; color: #fff; }
 /* The pill never changes shape: the reply and Allow prompts open in their own card. Closed, the card is the pill's
    size, tucked under it; it slides down out of the pill as it widens and grows, and goes back up the same way. The
-   text keeps its final width, so it doesn't re-wrap while the card grows. */
+   text keeps its final width, so it doesn't re-wrap while the card grows. (The Mac skin keeps its reply inside the
+   island instead — see below.) */
 .nc.drop .nc-body { --cw: var(--w); top: 0; left: calc(50% - var(--cw) / 2); right: auto; width: var(--cw); padding: 14px 20px 16px;
   height: var(--row); overflow: hidden; box-sizing: border-box; opacity: 0;
   background: #000; border-radius: 22px; pointer-events: none;
@@ -76,6 +88,13 @@
   transition: opacity .12s ease .2s, --cw .32s cubic-bezier(.4, 0, .2, 1), height .3s cubic-bezier(.4, 0, .2, 1), top .32s cubic-bezier(.4, 0, .2, 1); }
 .nc.drop.full .nc-body { --cw: var(--bw, 440px); top: calc(var(--row) + 8px); height: var(--bh, auto); opacity: 1; pointer-events: auto;
   transition: opacity .1s ease, --cw .44s cubic-bezier(.22, 1, .36, 1), height .4s cubic-bezier(.22, 1, .36, 1), top .52s cubic-bezier(.3, 1.25, .5, 1); }
+/* Mac skin: the reply lives in the island itself — the capsule widens for it and grows down to hold it (cut to the
+   island's shape while it eases), instead of a card sliding out below. It stretches with the capsule and takes the
+   island's own corners, and it paints no black of its own: the capsule's skin runs the whole island, so the row and
+   the reply are one even black with no seam where the row ends. */
+.nc.skin-mac.drop .nc-body { top: var(--row); left: 0; right: 0; width: auto; z-index: 2;
+  background: transparent; border-radius: var(--r); box-shadow: none;
+  clip-path: inset(0 0 max(0px, calc(100% - var(--h) + var(--row))) 0); }
 @property --cw { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .nc.drop .nc-text { width: calc(var(--bw, 440px) - 40px + var(--sb)); }
 /* The pill (its black, glow and contents) stays above the card while it slides out from under it. */
@@ -121,13 +140,13 @@
 .nc:not(.drop) .nc-glow.r { right: calc(var(--f) - var(--row) * 1.5); }
 /* Each state has its colour: listening cyan, thinking indigo, responding blue, waiting for an OK a calm teal,
    trouble amber. The colours ease from one to the next (registered properties, see @property below). */
-.nc[data-mode="listen"] { --glow-a: #7ff3ff; --glow-b: #1fa8ff; }
+.nc[data-mode="listen"], .nc[data-mode="type"] { --glow-a: #7ff3ff; --glow-b: #1fa8ff; }
 .nc[data-mode="think"], .nc[data-mode="tool"] { --glow-a: #a9b6ff; --glow-b: #5a4dff; }
 .nc[data-mode="ask"] { --glow-a: #8ff5e0; --glow-b: #1fb5a0; }
 .nc[data-mode="error"] { --glow-a: #ffcf86; --glow-b: #ff6a2f; }
 @property --glow-a { syntax: '<color>'; inherits: true; initial-value: #6fd6ff; }
 @property --glow-b { syntax: '<color>'; inherits: true; initial-value: #2a6bff; }
-.nc-mark { flex: none; color: #fff; font: 800 15px/1 "Doto", "Martian Mono", "Roamies Arabic", ui-monospace, monospace;
+.nc-mark { flex: none; color: #fff; font: 800 15px/1 "Sterion", "Doto", "Martian Mono", "Roamies Arabic", ui-monospace, monospace;
   letter-spacing: .02em; text-shadow: 0 0 10px rgba(0, 30, 90, .55); white-space: nowrap; }
 .nc:not(.drop) .nc-globe { order: -1; }
 .nc:not(.drop) .nc-status { margin-left: auto; }
@@ -145,10 +164,10 @@
   font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; }
 /* The waveform and the lens ease in when they appear. */
 @keyframes nc-in { from { opacity: 0; transform: scaleX(.3); } }
-.nc[data-mode="listen"] .nc-wave, .nc[data-mode="talk"] .nc-wave { animation: nc-in .32s cubic-bezier(.2, .8, .2, 1); }
-/* The waveform: the agent's own voice while it speaks, the mic while it listens. */
+.nc[data-mode="listen"] .nc-wave, .nc[data-mode="talk"] .nc-wave, .nc[data-mode="type"] .nc-wave { animation: nc-in .32s cubic-bezier(.2, .8, .2, 1); }
+/* The waveform: the agent's own voice while it speaks, the mic while it listens, a keystroke pulse while typing. */
 .nc-wave { display: none; width: 64px; height: 24px; }
-.nc[data-mode="listen"] .nc-wave, .nc[data-mode="talk"] .nc-wave { display: block; }
+.nc[data-mode="listen"] .nc-wave, .nc[data-mode="talk"] .nc-wave, .nc[data-mode="type"] .nc-wave { display: block; }
 .nc[data-mode="talk"] .nc-label, .nc.drop[data-mode="listen"] .nc-label { display: none; }
 /* Liquid: while it pours out of the notch or melts back in, a bridge of liquid glass (the goo layer below) joins the
    capsule to the notch; the capsule stays solid, its contents come in once it has split off. */
@@ -185,6 +204,11 @@
 .nc-text.end { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
 .nc-text.short, .nc-text.top.end { -webkit-mask-image: none; }
 .nc-heard { color: var(--ink-3); }
+/* The typing box's caret: a bright bar blinking where the hidden field's caret is. */
+.nc-caret { display: inline-block; width: 2px; height: 1.05em; margin: 0 1px -0.2em; background: #a5f4ff;
+  box-shadow: 0 0 7px rgba(120, 255, 255, .85); animation: nc-blink 1.06s steps(1) infinite; }
+@keyframes nc-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nc-caret { animation: none; } }
 /* Each line is its own paragraph with its own direction (Arabic and Hebrew run right to left, in the Arabic font). */
 .nc-line:dir(rtl) { font-family: "Roamies Arabic RTL", "Martian Mono", "Roamies Arabic", ui-monospace, Menlo, monospace; }
 .nc-choices { display: flex; gap: 8px; margin-top: 12px; }
@@ -194,6 +218,26 @@
 .nc-choices button.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nc-choices button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nc-keys { align-self: center; margin-left: auto; color: var(--ink-3); }
+/* The plan: the parts of the request as a checklist, over the reply, ticking off as each part finishes. The
+   capsule's own ink — dim for what's left, the accent for the one being done and for what's done. */
+.nc-trail { --sb: 12px; margin: 0 calc(-1 * var(--sb)) 10px 0; padding-right: var(--sb); box-sizing: border-box;
+  max-height: 176px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: rgba(120,255,226,.35) transparent; }
+.nc-trail[hidden] { display: none; }
+.nc-trail-head { margin: 0 0 7px; font-size: 10.5px; line-height: 1.3; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.nc-trail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.nc-trail li { display: grid; grid-template-columns: 13px minmax(0, 1fr); gap: 9px; align-items: start;
+  font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+.nc-trail li::before { content: "○"; color: var(--ink-3); line-height: 1.45; }
+.nc-trail li.now { color: var(--ink); }
+.nc-trail li.now::before { content: "◐"; color: var(--accent); animation: nc-pulse 1.15s ease-in-out infinite; }
+.nc-trail li.ok { color: var(--ink-2); }
+.nc-trail li.ok::before { content: "✓"; color: var(--accent); }
+.nc-trail li.bad { color: var(--ink-3); }
+.nc-trail li.bad::before { content: "✗"; color: #ff9a8a; }
+.nc-trail li .why { display: block; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); opacity: .85; overflow-wrap: anywhere; }
+@keyframes nc-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .nc-trail li.now::before { animation: none; } }
 /* Good / Wrong under a reply that did something: quiet text, not Allow's accent. */
 .nc-rate { display: flex; gap: 16px; margin-top: 10px; line-height: 1.3; color: var(--ink-2); }
 .nc-rate button { font: inherit; letter-spacing: inherit; line-height: 1.3; padding: 2px 0; border: 0; background: none; color: var(--ink-2); cursor: pointer;
@@ -203,7 +247,9 @@
 @media (prefers-reduced-motion: reduce) {
   .nc, .nc.closing { transition: opacity .18s ease; }
   .nc-goo { display: none !important; }
-  .nc-row, .nc-body { transition: none; }
+  /* !important: the drop card's own rules (.nc.drop.full .nc-body, .nc.drop .nc-row…) are more specific than
+     these selectors, so without it a reduced-motion reader would still get the card's slide and fade. */
+  .nc-row, .nc-body, .nc-skin { transition: none !important; }
 }
 .nc-sr { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) { .nc { border: 2px solid CanvasText; } }
@@ -220,9 +266,9 @@
   sr.setAttribute('role', 'status');
   const announce = (t) => { sr.textContent = ''; setTimeout(() => { sr.textContent = String(t ?? '').replace(/\*\*|__|`|^#+\s*/gm, ''); }, 60); };
   el.innerHTML = '<div class="nc-skin" aria-hidden="true"><i class="nc-glow l"></i><i class="nc-glow r"></i></div>'
-    + '<div class="nc-row"><span class="nc-mark">JARVIS</span><canvas class="nc-globe" aria-hidden="true"></canvas>'
+    + '<div class="nc-row"><span class="nc-mark">Base-1</span><canvas class="nc-globe" aria-hidden="true"></canvas>'
     + '<div class="nc-status"><canvas class="nc-wave" aria-hidden="true"></canvas><span class="nc-label"></span></div></div>'
-    + '<div class="nc-body"><p class="nc-text"></p><div class="nc-choices" hidden></div><div class="nc-rate" hidden></div></div>';
+    + '<div class="nc-body"><div class="nc-trail" hidden></div><p class="nc-text"></p><div class="nc-choices" hidden></div><div class="nc-rate" hidden></div></div>';
   // The goo: blurred, then its alpha thresholded, so shapes that touch melt into one (metaballs). The notch, a tongue,
   // the pill and two droplets live in it while it pours out or melts back. It's drawn twice from the same shapes:
   // - fill: the capsule's black, faded by a vertical mask so the bridge is black where it leaves the notch, clear in
@@ -264,7 +310,7 @@
   document.fonts?.ready?.then(() => refit?.());
   document.fonts?.addEventListener?.('loadingdone', () => refit?.());
   const $ = (s) => el.querySelector(s);
-  const globe = $('.nc-globe'), label = $('.nc-label'), textEl = $('.nc-text'), choicesEl = $('.nc-choices'), rateEl = $('.nc-rate'), wave = $('.nc-wave');
+  const globe = $('.nc-globe'), label = $('.nc-label'), textEl = $('.nc-text'), choicesEl = $('.nc-choices'), rateEl = $('.nc-rate'), trailEl = $('.nc-trail'), wave = $('.nc-wave');
 
   // ---------- geometry ----------
   // The notch as the shell reported it (main.rs safe_js): left edge, width and height in this screen's CSS px.
@@ -287,7 +333,7 @@
   };
   // The shape it should have now: open for a prompt or a reply (unless folded), else the slim one.
   // The card waits for the pill to split off the notch, and goes back in before the pill does.
-  const want = () => (!st.retractT && st.liq?.dir !== 'out' && (st.prompt || (st.text && !st.folded)) ? 'full' : 'compact');
+  const want = () => (!st.retractT && st.liq?.dir !== 'out' && (st.prompt || ((st.text || st.trail) && !st.folded)) ? 'full' : 'compact');
   const apply = (s) => {
     if (drop()) return applyDrop(s);
     el.style.setProperty('--y', '0px');
@@ -319,8 +365,10 @@
     reserve(s === 'rest' ? 0 : Math.round(h + 10));
   };
   // Drop: at rest a pill hidden inside the notch (or above the top edge); out, a pill floating GAP below it.
+  // Both skins float the same way now — the Mac one only holds its light back (the flush menu-bar window read
+  // as a black tab hanging off the screen rather than as the island, so it's gone: same gap, same corners).
   const applyDrop = (s) => {
-    const n = notch(), row = DROP_ROW;
+    const n = notch(), row = DROP_ROW, mac = el.classList.contains('skin-mac');
     el.style.left = `calc(${n.x + n.w / 2}px - var(--w) / 2)`;
     el.style.setProperty('--row', `${row}px`);
     el.style.setProperty('--f', '0px');
@@ -337,6 +385,13 @@
     }
     // Within a turn the pill only grows: a shorter status doesn't shrink it and grow it again a moment later.
     if (s !== 'rest') st.minW = Math.max(st.minW || 0, w);
+    // How tall the reply is: the card takes that space below the pill, while the Mac skin carries it inside the island.
+    const body = $('.nc-body');
+    const bh = s === 'full' ? parseFloat(getComputedStyle(body).getPropertyValue('--bh')) || body.scrollHeight : 0;
+    const card = s === 'full' ? 8 + bh : 0;
+    // Mac: the reply lives in the island — it widens to hold it and grows down for it. minW keeps the pill's own
+    // width, so once the reply is gone it folds back to the pill instead of staying wide.
+    if (mac && s === 'full') { w = Math.min(Math.max(OPEN_W, w), innerWidth - 24); h = row + bh; el.style.setProperty('--bw', `${Math.round(w)}px`); }
     el.style.setProperty('--w', `${Math.round(Math.min(w, innerWidth - 24))}px`);
     el.style.setProperty('--h', `${Math.round(h)}px`);
     el.style.setProperty('--r', `${Math.round(r)}px`);
@@ -344,12 +399,11 @@
     el.classList.toggle('compact', s === 'compact');
     el.classList.toggle('full', s === 'full');
     shape = s;
-    const card = s === 'full' ? 8 + (parseFloat(getComputedStyle($('.nc-body')).getPropertyValue('--bh')) || $('.nc-body').scrollHeight) : 0;
-    reserve(s === 'rest' ? 0 : Math.round(y + h + card + 12));
+    reserve(s === 'rest' ? 0 : Math.round(y + h + (mac ? 0 : card) + 12));
   };
 
   // ---------- state ----------
-  const st = { mode: null, open: false, text: '', heard: '', mic: 0, lingerAt: 0, linger: 0, speech: null, prompt: null, hover: false, closeT: 0, folded: false, px: null, py: null, g: 0.4, look: 'jarvis', liq: null, follow: true };
+  const st = { mode: null, open: false, text: '', heard: '', caret: null, mic: 0, lingerAt: 0, linger: 0, speech: null, prompt: null, hover: false, closeT: 0, folded: false, px: null, py: null, g: 0.4, look: 'jarvis', liq: null, follow: true, trail: false };
   let raf = 0, last = 0;
   const jst = { t: 0, dt: 0.016, mode: null, act: null, actA: 0, open: 1, look: [0, 0], sq: 0, wide: 0, dizzy: 0, happy: 0, sleepy: 0, voice: null, heard: 0 };
 
@@ -357,7 +411,7 @@
   // the pill starts resizing for the new content at once, and the new content settles in once there's room for it.
   const statusEl = $('.nc-status');
   const labelShown = (m) => m !== 'talk' && !(drop() && m === 'listen');
-  const looks = (m, words) => `${m === 'listen' || m === 'talk' ? 'wave' : ''}|${labelShown(m) ? words : ''}`;
+  const looks = (m, words) => `${m === 'listen' || m === 'talk' || m === 'type' ? 'wave' : ''}|${labelShown(m) ? words : ''}`;
   // The status width a mode and words would take (laid out once, never painted).
   const statusWidthFor = (m, words) => {
     const keepM = el.dataset.mode, keepW = label.textContent;
@@ -421,13 +475,16 @@
   const close = () => {
     if (!st.open || st.retractT) return;
     // A card out: it slides back up into the pill first, then the pill goes into the notch.
+    // On the Mac skin the island's own lower half folds away with it (its width and height ease over ~.46s), so it
+    // gets that long to come back to the pill before the pour starts.
     if (drop() && shape === 'full' && !reduced()) {
       st.prompt = null; st.lingerAt = 0; hot(false);
-      st.retractT = setTimeout(() => { st.retractT = 0; close(); }, 320);
+      st.retractT = setTimeout(() => { st.retractT = 0; close(); }, el.classList.contains('skin-mac') ? 470 : 320);
       apply('compact');
       return;
     }
     st.open = false; st.prompt = null; st.lingerAt = 0;
+    R.notch?._onClose?.(); // the host drops its voice flag when the island folds back in
     pour('in');
     hot(false); el.classList.remove('hov');
     el.classList.add('closing');
@@ -437,7 +494,8 @@
       if (st.open) return;
       el.classList.remove('on', 'closing');
       st.liq = null; goo.style.display = 'none'; el.classList.remove('liquid'); st.folded = false; st.minW = 0; st.statusW = null;
-      st.text = ''; st.heard = ''; st.follow = true; textEl.textContent = ''; choicesEl.hidden = true; choicesEl.textContent = ''; unrate(); setMode(null, '');
+      st.text = ''; st.heard = ''; st.caret = null; st.follow = true; textEl.textContent = ''; choicesEl.hidden = true; choicesEl.textContent = ''; unrate(); setMode(null, '');
+      st.trail = false; trailEl.hidden = true; trailEl.textContent = '';
     }, reduced() ? 200 : 760);
   };
   // Which ends of the text have more past them (they fade), and whether the newest line is in view.
@@ -465,18 +523,38 @@
     if (st.follow) textEl.scrollTop = textEl.scrollHeight;
     edges();
     // The card eases to its new height as lines arrive, instead of jumping a line at a time.
-    const body = $('.nc-body'); body.style.setProperty('--bh', `${Math.ceil(textEl.offsetHeight + (choicesEl.hidden ? 0 : choicesEl.offsetHeight + 12) + (rateEl.hidden ? 0 : rateEl.offsetHeight + 10) + 30)}px`);
+    const body = $('.nc-body'); body.style.setProperty('--bh', `${Math.ceil((trailEl.hidden ? 0 : trailEl.offsetHeight + 10) + textEl.offsetHeight + (choicesEl.hidden ? 0 : choicesEl.offsetHeight + 12) + (rateEl.hidden ? 0 : rateEl.offsetHeight + 10) + 30)}px`);
     apply(want()); } }); };
   const render = () => {
-    const words = st.text || st.heard;
+    const raw = st.text || st.heard;
+    // The typing box shows exactly what was typed (an input never rewrites your words), so the reply markdown
+    // strip is skipped while it's open.
+    const words = st.mode === 'type' ? raw : raw.replace(/\*\*|__|`|^#+\s*/gm, '');
     textEl.classList.toggle('nc-heard', !st.text && !!st.heard);
     // One block per line, so a line in Arabic runs right to left and lines in English stay left to right.
     const keep = textEl.scrollTop;
-    textEl.replaceChildren(...words.replace(/\*\*|__|`|^#+\s*/gm, '').split('\n').map((ln) => {
+    textEl.replaceChildren(...words.split('\n').map((ln) => {
       const d = document.createElement('div'); d.className = 'nc-line'; d.dir = 'auto'; d.textContent = ln || '\u200b'; return d;
     }));
     if (!st.follow) textEl.scrollTop = keep; // scrolled up to read: new words don't move it
     refit();
+  };
+  // The typing box's caret: an <i> spliced into the line at the hidden field's caret position (render() rebuilt the
+  // lines just before, so this only ever runs right after it).
+  const putCaret = (text, pos) => {
+    const lines = text.split('\n');
+    let off = 0, li = 0;
+    while (li < lines.length - 1 && pos > off + lines[li].length) { off += lines[li].length + 1; li++; }
+    const col = pos - off, s = lines[li] ?? '';
+    const lineEl = textEl.children[li];
+    if (!lineEl) return;
+    lineEl.textContent = '';
+    lineEl.appendChild(document.createTextNode(s.slice(0, col)));
+    const car = document.createElement('i');
+    car.className = 'nc-caret';
+    car.setAttribute('aria-hidden', 'true');
+    lineEl.appendChild(car);
+    lineEl.appendChild(document.createTextNode(s.slice(col) || '\u200b'));
   };
   // It takes clicks only while it has buttons or something to read (hovering keeps it open).
   const hot = (on) => el.classList.toggle('hot', !!on);
@@ -517,7 +595,7 @@
 
   // The original Roamie in the lens: a glowing goo blob that breathes and talks, two dark eyes that blink and look.
   const blob = (put, s) => {
-    const c = CELLS / 2 - 0.5, v = s.voice ?? (s.mode === 'listen' ? s.heard * 0.6 : 0);
+    const c = CELLS / 2 - 0.5, v = s.voice ?? (s.mode === 'listen' || s.mode === 'type' ? s.heard * 0.6 : 0);
     const rx = 9 + v * 1.4, ry = 8.2 - v * 0.6 + 0.3 * Math.sin(s.t * 2.2), cy = c + 1.5;
     const ex = Math.round(s.look[0] * 1.6), ey = Math.round(s.look[1] * 1.2), blink = (s.t % 4.2) < 0.12;
     for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) {
@@ -559,8 +637,9 @@
         wv[i] += (v - wv[i]) * 0.3;
       }
     } else {
-      // Listening: no samples from the mic here, so a wave whose height is the mic's level.
-      const a = st.mode === 'listen' ? 0.15 + st.mic * 0.85 : 0;
+      // Listening (or typing): no samples from the mic here, so a wave whose height is the level — the mic's,
+      // or the pulse each keystroke sets while the typing box is up.
+      const a = st.mode === 'listen' || st.mode === 'type' ? 0.15 + st.mic * 0.85 : 0;
       for (let i = 0; i < PTS; i++) {
         const x = i / PTS, target = a * (0.6 * Math.sin(x * 13 + t * 7.3) + 0.4 * Math.sin(x * 29 - t * 11.1));
         wv[i] += (target - wv[i]) * 0.3;
@@ -595,25 +674,27 @@
     {
       const t = now / 1000, speak = R.voiceOut?.playing?.(), m = st.mode;
       let l, r;
-      if (m === 'listen') { const v = 0.22 + st.mic * 0.78; l = v * (0.92 + 0.08 * Math.sin(t * 5)); r = v * (0.92 + 0.08 * Math.sin(t * 5 + 2)); }
+      if (m === 'listen' || m === 'type') { const v = 0.22 + st.mic * 0.78; l = v * (0.92 + 0.08 * Math.sin(t * 5)); r = v * (0.92 + 0.08 * Math.sin(t * 5 + 2)); }
       else if (speak) { const v = 0.25 + (R.voiceOut.level?.() ?? 0.4) * 0.75; l = r = v; }
       else if (m === 'think' || m === 'tool') { const p = 0.5 + 0.5 * Math.sin(t * 1.9); l = 0.3 + 0.6 * p; r = 0.3 + 0.6 * (1 - p); }
       else if (m === 'reply') { const flick = Math.exp(-(now - (st.tokAt ?? 0)) / 220); l = r = 0.5 + 0.35 * flick; }
       else if (m === 'ask') { l = r = 0.5 + 0.18 * Math.sin(t * 2.2); }
       else if (m === 'error') { l = r = 0.55; }
       else { l = r = 0.45 + 0.04 * Math.sin(t * 1.1); }
-      const k = Math.min(1, dt * (m === 'listen' || speak ? 8 : 5));
+      const k = Math.min(1, dt * (m === 'listen' || m === 'type' || speak ? 8 : 5));
       st.gl = (st.gl ?? 0.3) + (l - (st.gl ?? 0.3)) * k;
       st.gr = (st.gr ?? 0.3) + (r - (st.gr ?? 0.3)) * k;
       el.style.setProperty('--gl', st.gl.toFixed(3));
       el.style.setProperty('--gr', st.gr.toFixed(3));
     }
-    // The waveform: the voice while it talks, the mic while it listens.
+    // The waveform: the voice while it talks, the mic while it listens, keystrokes while typing (each set() pulses
+    // the level; it eases back down here, so the wave bounces with the typing and settles between words).
     const playing = R.voiceOut?.playing?.();
+    if (st.mode === 'type') st.mic = Math.max(0, st.mic - dt * 2.4);
     // Gaps between voice chunks don't flip it back and forth: 'talk' holds for 400 ms of silence.
-    if (playing) { st.talkAt = now; if (st.mode !== 'listen' && st.mode !== 'talk' && st.mode !== 'error' && st.mode !== 'ask') setMode('talk', ''); }
+    if (playing) { st.talkAt = now; if (st.mode !== 'listen' && st.mode !== 'talk' && st.mode !== 'error' && st.mode !== 'ask' && st.mode !== 'type') setMode('talk', ''); }
     else if (st.mode === 'talk' && now - (st.talkAt ?? 0) > 400) setMode('done', '');
-    if (st.mode === 'listen' || st.mode === 'talk') drawWave(now / 1000);
+    if (st.mode === 'listen' || st.mode === 'talk' || st.mode === 'type') drawWave(now / 1000);
     // After the turn: stay while the voice plays or the cursor rests on it, then fold back in.
     if (st.open && st.lingerAt && !st.prompt) {
       const speaking = st.speech ? !R.voiceOut?.finished?.(st.speech) : playing;
@@ -728,7 +809,7 @@
   const within = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   const inside = (x, y) => {
     if (!st.open) return false;
-    // The drop card hangs below the pill, outside its box.
+    // The drop card hangs below the pill, outside its box (on the Mac skin the reply is inside the island already).
     return within(el.getBoundingClientRect(), x, y) || (drop() && shape === 'full' && within($('.nc-body').getBoundingClientRect(), x, y));
   };
   // Clicks go to the app below unless there's something to act on: Allow buttons, or a reply to fold or open.
@@ -768,7 +849,8 @@
   // ---------- API ----------
   // A new turn starts clean: anything left from the last one (a reply still lingering, or one folding away) goes.
   const fresh = () => {
-    st.text = ''; st.heard = ''; st.prompt = null; st.folded = false; st.lingerAt = 0; st.speech = null; st.minW = 0; st.statusW = null; st.follow = true;
+    st.text = ''; st.heard = ''; st.caret = null; st.prompt = null; st.folded = false; st.lingerAt = 0; st.speech = null; st.minW = 0; st.statusW = null; st.follow = true;
+    st.trail = false; trailEl.hidden = true; trailEl.textContent = '';
     textEl.textContent = ''; choicesEl.hidden = true; choicesEl.textContent = ''; unrate();
     if (st.open) refit();
   };
@@ -804,8 +886,8 @@
   R.notch = {
     enabled: false,
     get style() { return drop() ? 'drop' : 'spread'; },
-    // The name on the capsule: the look's own (JARVIS, Roamie, …).
-    set name(v) { $('.nc-mark').textContent = String(v || 'JARVIS'); if (st.open) apply(shape); },
+    // The name on the capsule: the look's own (Base-1). It sits on the left of the island while it listens.
+    set name(v) { $('.nc-mark').textContent = String(v || 'Base-1'); if (st.open) apply(shape); },
     // The look in the lens: 'jarvis', a person ('anime', 'sarah', 'adrian', 'rita', 'ultren', 'glayos'), or 'classic' (the Roamie blob).
     set look(v) { st.look = String(v || 'jarvis'); jst.swing = null; },
     set style(v) {
@@ -819,6 +901,16 @@
         // stayed up for good. What was folding away still does.
         setTimeout(() => { el.classList.toggle('drop', d); if (!st.open && keep.mode) { setMode(keep.mode, keep.words); show(); if (keep.linger) { st.linger = keep.linger; st.lingerAt = performance.now(); } } }, 800);
       } else el.classList.toggle('drop', d);
+    },
+    // How the capsule itself is drawn: 'iphone' (the Dynamic Island — a pill floating just under the edge,
+    // deep corners, full glow) or 'mac' (the same island with quiet light: dimmer glow, softer highlight, and
+    // the reply kept inside it). Same contents either way; only the drawing changes, and it eases across.
+    get skin() { return el.classList.contains('skin-mac') ? 'mac' : 'iphone'; },
+    set skin(v) {
+      const mac = v === 'mac';
+      if (mac === el.classList.contains('skin-mac')) return;
+      el.classList.toggle('skin-mac', mac);
+      if (shape) apply(shape);   // the float, the corners and the fillets all follow the skin
     },
     get active() { return st.open; },
     listen() {
@@ -844,6 +936,32 @@
       show();
     },
     tool(words) { if (st.prompt) return; if (closing() || st.lingerAt) fresh(); st.lingerAt = 0; setMode('tool', words || 'Working'); show(); },
+    // The plan: the parts of the request as a checklist over the reply, ticking off as each finishes (○ ◐ ✓ ✗).
+    // Never over a question (the buttons own the box) or while the mic is open (the take does).
+    trail({ steps, head, final } = {}) {
+      if (st.prompt || st.mode === 'listen') return;
+      const list = Array.isArray(steps) ? steps.filter((s) => s && s.text) : [];
+      if (!list.length) return;
+      if (closing()) fresh();
+      st.lingerAt = 0;
+      const title = document.createElement('p');
+      title.className = 'nc-trail-head';
+      title.textContent = head === 'YOUR REQUEST' ? 'The plan' : String(head ?? 'The plan');
+      const ol = document.createElement('ol');
+      for (const s of list) {
+        const li = document.createElement('li');
+        if (s.state === 'now') li.className = 'now';
+        else if (s.state === 'ok') li.className = 'ok';
+        else if (s.state === 'bad') li.className = 'bad';
+        li.append(document.createTextNode(String(s.text)));
+        if (s.why) { const w = document.createElement('span'); w.className = 'why'; w.textContent = String(s.why); li.append(w); }
+        ol.append(li);
+      }
+      trailEl.replaceChildren(title, ol);
+      trailEl.hidden = false;
+      st.trail = true;
+      show(); refit();
+    },
     text(chunk) {
       if (st.prompt) { st.reply = (st.reply ?? '') + chunk; return; }
       if (closing()) fresh();
@@ -859,7 +977,8 @@
       st.speech = speech ?? null;
       // Regression: lingering under a prompt let the next status wipe the Allow buttons. Answering it lingers instead.
       if (st.prompt) return;
-      if (!st.text && !st.prompt) { close(); return; }
+      // Nothing in it to read (no reply, and no plan left showing): it folds back in.
+      if (!st.text && !st.trail && !st.prompt) { close(); return; }
       if (!st.prompt && !st.folded && st.mode !== 'talk' && st.mode !== 'error') setMode('done', '');
       if (st.text && !st.prompt && st.mode !== 'error') announce(st.text);
       linger();
@@ -883,7 +1002,7 @@
     // A line on its own (a reminder, a greeting): out, said, back in.
     say(text) { if (st.prompt || (R.notch._busy?.() && st.text)) return; st.text = ''; unrate(); this.text(text); this.done(); },
     // The reply moved to the research card: the capsule stops showing it.
-    reset() { if (st.prompt) { st.reply = ''; return; } st.text = ''; st.heard = ''; render(); },
+    reset() { if (st.prompt) { st.reply = ''; return; } st.text = ''; st.heard = ''; st.trail = false; trailEl.hidden = true; trailEl.textContent = ''; render(); },
     // Allow / Don't allow. onChoose(i): the first answers yes. The host's hidden field still takes Y, N, Tab, Enter.
     prompt(question, choices, onChoose) {
       if (closing()) fresh();
@@ -915,6 +1034,41 @@
           if (R.notch._busy?.()) R.notch.think(); else if (!st.text) close(); else { setMode('done', ''); linger(); }
         },
         set() {}, focus() {},
+      };
+    },
+    // Typing a request in the island (type-to-ask): a box with the words as they're typed — same feel as the voice
+    // take (cyan glow, the waveform and glows pulsing with each keystroke, the lens reacting to them). The host's
+    // hidden field holds the real text; set() mirrors it here with the field's caret. close(sent) keeps the capsule
+    // up for the turn that follows (the host calls begin() right after); close() with nothing sent folds it away.
+    typeBox(placeholder = '') {
+      fresh();
+      st.folded = false; st.lingerAt = 0; st.speech = null;
+      // The placeholder rides in the status slot (like "Listening" does); the body holds only what's typed, with
+      // the caret blinking in it even when it's still empty.
+      const me = { hint: String(placeholder || '') };
+      st.prompt = me; // keeps the card out (want()) and other content from taking the box while it's open
+      setMode('type', me.hint || 'Type your request');
+      render(); show();
+      let lastLen = -1;
+      return {
+        set(text, caret) {
+          if (st.prompt !== me) return;
+          const t = String(text ?? '');
+          if (t.length > lastLen) st.mic = 0.9; // a keystroke: the wave, the glows and the lens pulse with it
+          lastLen = t.length;
+          st.text = t;
+          st.caret = t ? clamp(caret ?? t.length, 0, t.length) : 0;
+          render();
+          putCaret(t, st.caret);
+          refit();
+        },
+        select() {}, focus() {},
+        close(sent) {
+          if (st.prompt !== me) return;
+          st.prompt = null; st.caret = null;
+          if (sent) { st.text = ''; st.heard = ''; st.mic = 0; render(); refit(); } // ready for begin()
+          else close(); // nothing sent: fold back into the notch (_onClose drops the host's typeCap)
+        },
       };
     },
     close,

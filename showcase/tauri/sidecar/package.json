@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/KenKaiii/Roamies.git",
+    "url": "https://github.com/Skillzware/Base-1.git",
     "directory": "showcase/tauri/sidecar"
   },
   "type": "module",

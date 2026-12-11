@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { LOCAL_API_KEY_PLACEHOLDER, getAuthStorageKeys, getModel, getModelsForProvider } from '@kenkaiiii/gg-core';
 import {
-  LMSTUDIO, MAX_SERVERS, MIN_CONTEXT, OLLAMA, OLLAMA_KEY, connectLocal, contextNote, downNote, forgetLocal, localModels, newServer, noModelsNote,
+  LMSTUDIO, MAX_SERVERS, MIN_CONTEXT, NVIDIA_NIM, NVIDIA_NIM_DEFAULT, OLLAMA, OLLAMA_CLOUD, OLLAMA_CLOUD_DEFAULT, OLLAMA_KEY, connectLocal, contextNote, downNote, forgetLocal, localModels, newServer, noModelsNote,
   serverFor, serverList, serverUrl, syncLocal,
 } from '../local.mjs';
 
@@ -23,6 +23,8 @@ for (const m of found) {
 }
 assert.equal(OLLAMA_KEY, 'local:ollama');
 assert.equal(OLLAMA.baseUrl, 'http://127.0.0.1:11434/v1');
+assert.equal(OLLAMA_CLOUD.baseUrl, 'https://ollama.com/v1');
+assert.equal(OLLAMA_CLOUD.id, 'ollama-cloud');
 
 // A measured window replaces gg-core's 4k guess, but not a window the server reported.
 const measured = new Map([['local/ollama/qwen3.5:4b', 32768], ['local/ollama/gemma4:12b', 8192]]);
@@ -41,6 +43,13 @@ const hosted = Object.fromEntries(localModels([{ endpoint: nim, reachable: true,
 ] }]).map((m) => [m.id, m]));
 assert.equal(hosted['local/nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'].contextWindow, MIN_CONTEXT);
 assert.equal(hosted['local/nvidia/served-8k'].contextWindow, 8192);
+const cloud = Object.fromEntries(localModels([{ endpoint: OLLAMA_CLOUD, reachable: true, models: [
+  model('gpt-oss:120b-cloud', { endpointId: 'ollama-cloud' }),
+  model('gemma4:31b', { endpointId: 'ollama-cloud' }),
+] }]).map((m) => [m.id, m]));
+assert.equal(cloud['local/ollama-cloud/gpt-oss:120b-cloud'].contextWindow, MIN_CONTEXT, 'Cloud models with no reported context get a safe hosted default');
+assert.equal(OLLAMA_CLOUD_DEFAULT, 'local/ollama-cloud/gemma4:31b');
+assert.equal(cloud[OLLAMA_CLOUD_DEFAULT].name, 'gemma4:31b-cloud (Ollama Cloud)');
 assert.equal(localModels([probe]).find((m) => m.id === 'local/ollama/qwen3.5:4b').contextWindow, 4096);
 
 // Connecting registers the models; the credential is saved only when Ollama answered.
@@ -71,18 +80,20 @@ assert.match(contextNote(16384), /only 16k/, 'half of 16k is less than the syste
 assert.equal(contextNote(65536), '');
 assert.equal(contextNote(undefined), '');
 
-// The server list: Ollama and LM Studio always, then the user's own (bad entries in the config are skipped).
+// The server list: Ollama Cloud, local Ollama and LM Studio always, then the user's own (bad entries in the config are skipped).
 const mine = [
   { id: 'gpu-box', label: 'GPU box', baseUrl: 'http://10.0.0.5:8000/v1', images: true },
   { id: 'llama', label: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080/v1', images: false },
   { id: 'ollama', label: 'Fake', baseUrl: 'http://x/v1' }, { id: 'Bad/Id', label: 'x', baseUrl: 'http://x/v1' }, null, 'junk',
 ];
 const servers = serverList(mine);
-assert.deepEqual(servers.map((s) => s.id), ['ollama', 'lmstudio', 'gpu-box', 'llama']);
+assert.deepEqual(servers.map((s) => s.id), ['ollama-cloud', 'nvidia-nim', 'ollama', 'lmstudio', 'gpu-box', 'llama']);
 assert.equal(LMSTUDIO.baseUrl, 'http://127.0.0.1:1234/v1');
-assert.deepEqual(servers[2], { id: 'gpu-box', label: 'GPU box', baseUrl: 'http://10.0.0.5:8000/v1', kind: 'custom', custom: true, supportsImages: true });
-assert.equal('supportsImages' in servers[3], false, "images off lets the server say (llama.cpp reports it), it doesn't force no");
-assert.deepEqual(serverList(undefined).map((s) => s.id), ['ollama', 'lmstudio']);
+assert.deepEqual(servers[4], { id: 'gpu-box', label: 'GPU box', baseUrl: 'http://10.0.0.5:8000/v1', kind: 'custom', custom: true, supportsImages: true });
+assert.equal('supportsImages' in servers[5], false, "images off lets the server say (llama.cpp reports it), it doesn't force no");
+assert.deepEqual(serverList(undefined).map((s) => s.id), ['ollama-cloud', 'nvidia-nim', 'ollama', 'lmstudio']);
+assert.equal(NVIDIA_NIM.baseUrl, 'https://integrate.api.nvidia.com/v1');
+assert.equal(NVIDIA_NIM_DEFAULT, 'local/nvidia-nim/nvidia/nemotron-3-ultra-550b-a55b');
 assert.equal(serverFor(servers, 'local/gpu-box/Qwen/Qwen3-VL-32B').label, 'GPU box');
 assert.equal(serverFor(servers, 'claude-opus-5-5'), undefined);
 
@@ -115,7 +126,7 @@ const auth2 = {
   hasCredentials: async (k) => creds.has(k),
   setLocalEndpoint: async (...a) => stored.push(a),
 };
-const gpu = servers[2];
+const gpu = servers[4];
 const fake = (models) => async (e) => { seen.push([e.id, e.apiKey]); return { endpoint: e, reachable: true, models: models(e) }; };
 const vl = (id, o) => model(id, o);
 await connectLocal(auth2, gpu, { save: true, probe: fake(() => [vl('Qwen/Qwen3-VL-32B', { endpointId: 'gpu-box' })]) });
@@ -155,5 +166,13 @@ assert.match(downNote(gpu, 'http://10.0.0.5:8000/v1 rejected the API key (HTTP 4
 assert.match(contextNote(4096, LMSTUDIO), /LM Studio gives this model only 4k.*Context Length/);
 assert.match(contextNote(8192, gpu), /GPU box says this model has only 8k/);
 assert.equal(contextNote(MIN_CONTEXT, gpu), '');
+
+const nimResult = await connectLocal(auth2, NVIDIA_NIM, { save: true, apiKey: 'nvapi-test', probe: fake(() => [
+  vl('nvidia/nemotron-3-ultra-550b-a55b', { endpointId: 'nvidia-nim', supportsImages: false }),
+  vl('nvidia/nemotron-3.5-super-vl-120b-a12b', { endpointId: 'nvidia-nim', supportsImages: true }),
+]) });
+assert.equal(nimResult.ok, true);
+assert.equal(nimResult.models.length, 2, 'NVIDIA NIM keeps text-capable models alongside vision ones');
+assert.deepEqual(stored.at(-1), ['nvidia-nim', 'https://integrate.api.nvidia.com/v1', 'nvapi-test']);
 
 console.log('local: ok');

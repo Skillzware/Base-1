@@ -820,7 +820,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         Some(w) => w,
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
-                .title("Roamies")
+                .title("Base-1")
                 .inner_size(PANEL_W, PANEL_H)
                 .resizable(false)
                 .maximizable(false)
@@ -891,15 +891,14 @@ fn place_panel(app: &AppHandle, w: &WebviewWindow, rect: Option<tauri::Rect>) ->
     let h = (PANEL_H * s).min(ah - 2.0 * margin);
     let pw = PANEL_W * s;
     set_panel_size(w, pw, h, s);
-    let (cx, y, above) = match icon {
-        Some((x, y, iw, ih)) if y + ih / 2.0 < ay + ah / 2.0 => (x + iw / 2.0, (y + ih).max(ay) + gap, false),
-        Some((x, y, iw, _)) => (x + iw / 2.0, y.min(ay + ah) - h - gap, true),
-        None => (ax + aw - pw / 2.0 - margin, ay + gap, false),
-    };
+    // The panel hangs from the top edge of the screen, centred: the pill stack pops out of the top like the
+    // dynamic island and the panel follows under it, wherever the tray icon is.
+    let cx = ax + aw / 2.0;
+    let y = ay + gap;
     let x = (cx - pw / 2.0).clamp(ax + margin, (ax + aw - pw - margin).max(ax + margin));
     let y = y.clamp(ay + margin.min(gap), (ay + ah - h - margin).max(ay));
     set_panel_position(w, x, y, s);
-    above
+    false
 }
 
 // macOS converts physical sizes with the scale of the screen the window is on now, not the one it's going to,
@@ -978,7 +977,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
-        .title(if chat { "Get to know you" } else { "Welcome to Roamies" })
+        .title(if chat { "Get to know you" } else { "Welcome to Base-1" })
         .inner_size(780.0, 540.0)
         .resizable(false)
         .maximizable(false)
@@ -1340,7 +1339,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(not(target_os = "linux"))]
         let unmanaged = false;
         let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App("desktop.html".into()))
-            .title("Roamies")
+            .title("Base-1")
             .visible(!unmanaged)
             .transparent(true)
             .decorations(false)
@@ -1812,8 +1811,8 @@ fn fallback_menu(app: &AppHandle, status: &str) {
     set_menu(app, &[
         json!({ "id": "status", "label": status, "enabled": false }),
         json!({ "sep": true }),
-        json!({ "id": "restart", "label": "Restart Roamies" }),
-        json!({ "id": "quit", "label": "Quit Roamies" }),
+        json!({ "id": "restart", "label": "Restart Base-1" }),
+        json!({ "id": "quit", "label": "Quit Base-1" }),
     ]);
 }
 
@@ -1994,7 +1993,11 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         }
         // A drawing is on a window (or isn't any more): the voice helper reports clicks there that change the screen.
         Some("watch_clicks") => to_voice(app, &json!({ "cmd": "watch_clicks", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
-        Some("quit") => app.exit(0),
+        Some("quit") => {
+            // Only Quit stops a turn that's still going: it says so first, then leaves.
+            sidecar::QUITTING.store(true, Ordering::SeqCst);
+            app.exit(0)
+        }
         Some("onboard") => {
             if let Some(m) = msg.get("msg") {
                 to_onboarding(app, m);
@@ -2136,7 +2139,10 @@ fn main() {
         .manage(PermGuide(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
-            "quit" => app.exit(0),
+            "quit" => {
+                sidecar::QUITTING.store(true, Ordering::SeqCst);
+                app.exit(0)
+            }
             "restart" => spawn_sidecar(app),
             id => to_sidecar(app, &json!({ "type": "menu", "id": id })),
         })
@@ -2149,11 +2155,11 @@ fn main() {
             }
 
             let starting = MenuItem::with_id(app, "status", "Starting Roamies…", false, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Roamies", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Base-1", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&starting, &quit])?;
             // Left click opens the panel; right click shows the short menu.
             let mut tray = TrayIconBuilder::with_id("roamies")
-                .tooltip("Roamies")
+                .tooltip("Base-1")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, e| {
@@ -2192,12 +2198,21 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("failed to run Roamies")
-        .run(|_, e| {
-            if matches!(e, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+        .run(|_, e| match e {
+            // The last window going away (the panel closing) only hides Base: it stays up in the tray and a
+            // turn still going keeps going (#hide-keeps-working). Only Quit stops the work, and it sets
+            // QUITTING before asking; a restart's own exit code is never preventable, so updates still land.
+            tauri::RunEvent::ExitRequested { api, code, .. } => {
+                if code.is_none() && !sidecar::QUITTING.load(Ordering::SeqCst) {
+                    api.prevent_exit();
+                }
+            }
+            tauri::RunEvent::Exit => {
                 sidecar::QUITTING.store(true, Ordering::SeqCst);
                 #[cfg(target_os = "linux")]
                 stop_overlay_host();
             }
+            _ => {}
         });
 }
 

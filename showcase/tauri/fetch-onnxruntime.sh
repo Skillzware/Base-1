@@ -10,6 +10,12 @@ ORT_VERSION="1.31.0"
 NUPKG_SHA256="7e35fdb4f5adb62f01e60798e2e5ed05108f5fbbe1cca03fbcc37903cf7c5e3b"
 TRIPLE="${1:-$(rustc -vV | sed -n 's/^host: //p')}"
 case "$TRIPLE" in
+  # Microsoft ships no 32-bit Windows build past 1.22.x ("only x64 for Windows" since Windows 10 went out of
+  # support), so the i686 helper takes 1.22.1 — the last release with win-x86, and exactly ORT C API 22, which is
+  # the floor parakeet-rs builds at on i686 (voice-win/Cargo.toml; api-28 needs ORT >= 1.28).
+  i686-pc-windows-msvc)
+    RID="win-x86"; LIB="onnxruntime.dll"; ORT_VERSION="1.22.1"
+    NUPKG_SHA256="7b091e012dcfef2f9cc965f2252041101b1840c748ffbc1c18ba047bd6508b1c" ;;
   x86_64-pc-windows-msvc) RID="win-x64"; LIB="onnxruntime.dll" ;;
   aarch64-pc-windows-msvc) RID="win-arm64"; LIB="onnxruntime.dll" ;;
   x86_64-unknown-linux-gnu) RID="linux-x64"; LIB="libonnxruntime.so" ;;

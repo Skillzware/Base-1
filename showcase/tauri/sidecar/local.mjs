@@ -8,8 +8,14 @@ import {
 
 export const OLLAMA = DEFAULT_LOCAL_ENDPOINTS.find((e) => e.id === 'ollama');
 export const OLLAMA_KEY = localAuthStorageKey(OLLAMA.id);
+// Hosted Ollama uses a separate Cloud API key, never the local server credential.
+export const OLLAMA_CLOUD = { id: 'ollama-cloud', label: 'Ollama Cloud', baseUrl: 'https://ollama.com/v1', kind: 'ollama-cloud', cloud: true };
+export const OLLAMA_CLOUD_DEFAULT = 'local/ollama-cloud/gemma4:31b';
+// NVIDIA NIM hosted API, filtered strictly to NVIDIA's own chat/reasoning/vision models.
+export const NVIDIA_NIM = { id: 'nvidia-nim', label: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', kind: 'nvidia-nim', cloud: true, allowText: true };
+export const NVIDIA_NIM_DEFAULT = 'local/nvidia-nim/nvidia/nemotron-3-ultra-550b-a55b';
 export const LMSTUDIO = { id: 'lmstudio', label: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', kind: 'lmstudio' };
-export const BUILT_IN = [OLLAMA, LMSTUDIO];
+export const BUILT_IN = [OLLAMA_CLOUD, NVIDIA_NIM, OLLAMA, LMSTUDIO];
 export const MAX_SERVERS = 8;
 // Requests are fitted to half the window, and the system prompt and tools alone are about 12.6k tokens.
 export const MIN_CONTEXT = 32_768;
@@ -23,10 +29,11 @@ export const withWindow = (info, contextWindow) => ({ ...info, contextWindow, ma
 export const toolModels = (probes, windows = new Map()) => probes.filter((p) => p.reachable).flatMap((p) => p.models
   .filter((m) => m.supportsTools)
   .map((m) => {
-    const info = toModelInfo(m, p.endpoint);
+    const base = toModelInfo(m, p.endpoint);
+    const info = p.endpoint.id === 'ollama-cloud' && m.rawId === 'gemma4:31b' ? { ...base, name: 'gemma4:31b-cloud (Ollama Cloud)' } : base;
     if (m.contextWindowKnown) return info;
     if (windows.has(info.id)) return withWindow(info, windows.get(info.id));
-    return p.endpoint.custom ? withWindow(info, MIN_CONTEXT) : info;
+    return p.endpoint.custom || p.endpoint.cloud ? withWindow(info, MIN_CONTEXT) : info;
   }));
 
 /** Models Roamies can talk through: it reads screenshots and drives tools, so both are needed. */
@@ -81,17 +88,77 @@ const onServer = (id) => (m) => m.provider === 'local' && parseLocalModelId(m.id
 /** Takes a server's models out of the Model menu (after it's removed). */
 export const forgetLocal = (id) => clearRuntimeModels(onServer(id));
 
+async function probeOllamaCloud(server, { timeoutMs = 8000 } = {}) {
+  const root = server.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const headers = { Accept: 'application/json', ...(server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {}) };
+    const res = await fetch(`${root}/api/tags`, { headers, signal: ctrl.signal });
+    if (res.status === 401 || res.status === 403) {
+      return { endpoint: server, reachable: false, reason: `${server.baseUrl} rejected the API key (HTTP ${res.status})`, models: [] };
+    }
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.models)) {
+        const models = data.models
+          .map((m) => {
+            const rawId = typeof m?.model === 'string' && m.model ? m.model : m?.name;
+            if (typeof rawId !== 'string' || !rawId) return null;
+            const caps = Array.isArray(m.capabilities) ? m.capabilities : [];
+            if (caps.includes('embedding') && !caps.includes('completion')) return null;
+            return {
+              rawId,
+              endpointId: server.id,
+              contextWindow: 4096,
+              contextWindowKnown: false,
+              supportsTools: caps.length ? caps.includes('tools') : true,
+              supportsImages: caps.includes('vision'),
+              supportsThinking: caps.includes('thinking'),
+            };
+          })
+          .filter(Boolean);
+        return { endpoint: server, reachable: true, models };
+      }
+    }
+  } catch {
+    // Fall back to gg-core's Ollama probe (/v1/models + /api/show) if /api/tags fails.
+  } finally {
+    clearTimeout(timer);
+  }
+  const p = await probeEndpoint({ ...server, kind: 'ollama' }, { timeoutMs });
+  return { ...p, endpoint: server };
+}
+
+const NVIDIA_EXCLUDE = /(?:embed|rerank|nvclip|safety|guard|detector|translate|ising-calibration)/i;
+const NVIDIA_VISION = /(?:^|[-_/])(?:vl|omni|vision|cosmos-reason)(?:[-_/.0-9]|$)/i;
+
+async function probeNvidiaNim(server, { timeoutMs = 8000 } = {}) {
+  const p = await probeEndpoint(server, { timeoutMs });
+  if (!p.reachable) return p;
+  const models = p.models
+    .filter((m) => m.rawId.startsWith('nvidia/') && !NVIDIA_EXCLUDE.test(m.rawId))
+    .map((m) => ({
+      ...m,
+      supportsTools: true,
+      supportsImages: NVIDIA_VISION.test(m.rawId),
+      supportsThinking: true,
+    }));
+  return { ...p, models };
+}
+
 /**
  * Asks one server what it serves and registers its models that use tools (text-only ones are for subagents), leaving
  * other servers' alone. `save`: also store its `local:<id>` credential, with `apiKey` (only when it answered).
- * → { ok, reason, models, text, all }: `models` can also see images, `text` counts those that can't (subagents only),
- * `all` counts every chat model.
+ * → { ok, reason, models, text, all }: `models` can also see images (or all usable models when `server.allowText` is set),
+ * `text` counts those that can't (subagents only), `all` counts every chat model.
  */
-export async function connectLocal(auth, server, { save = false, apiKey, windows, probe = probeEndpoint } = {}) {
+export async function connectLocal(auth, server, { save = false, apiKey, windows, probe } = {}) {
   const key = apiKey || await storedKey(auth, server.id);
-  const p = await probe(key ? { ...server, apiKey: key } : server, { timeoutMs: 1500 });
+  const runProbe = probe ?? (server.id === OLLAMA_CLOUD.id ? probeOllamaCloud : server.id === NVIDIA_NIM.id ? probeNvidiaNim : probeEndpoint);
+  const p = await runProbe(key ? { ...server, apiKey: key } : server, { timeoutMs: server.cloud ? 8000 : 1500 });
   if (!p.reachable) return { ok: false, reason: p.reason ?? 'not running', models: [], all: 0 };
-  const usable = toolModels([p], windows), models = usable.filter((m) => m.supportsImages);
+  const usable = toolModels([p], windows), models = server.allowText ? usable : usable.filter((m) => m.supportsImages);
   clearRuntimeModels(onServer(server.id));
   registerRuntimeModels(usable);
   if (save) await auth.setLocalEndpoint(server.id, server.baseUrl, key);
@@ -109,6 +176,8 @@ export async function syncLocal(auth, servers, { windows, probe } = {}) {
 
 /** What to say when a server is connected but none of its models can be used. `short`: one line, for its row. */
 export function noModelsNote(server, all, short = false) {
+  if (server.id === 'ollama-cloud') return short ? 'No compatible cloud models found.' : "Ollama Cloud didn't return a model that can use tools and see images.";
+  if (server.id === 'nvidia-nim') return short ? 'No NVIDIA models found.' : "NVIDIA NIM didn't return any usable NVIDIA models.";
   if (short) return server.id === 'ollama' ? 'None can see images. Try: ollama pull qwen3-vl:8b'
     : server.id === 'lmstudio' ? 'None can see images. Get Qwen3-VL 8B in LM Studio.'
     : all ? 'None marked as seeing images. Re-add to change.' : 'No models served.';
@@ -120,7 +189,7 @@ export function noModelsNote(server, all, short = false) {
 /** Why a server that's connected isn't answering, in plain words. */
 export const downNote = (server, reason) => (/rejected the API key/.test(reason ?? '')
   ? `${server.label} rejected the key. Remove it and add it again with the right key.`
-  : `${server.label} isn't running${server.custom ? ` at ${server.baseUrl}` : ''}.`);
+  : server.cloud ? `${server.label} couldn't be reached.` : `${server.label} isn't running${server.custom ? ` at ${server.baseUrl}` : ''}.`);
 
 /** What to tell the user when a server serves too small a context, else ''. */
 // Lite mode (#73) sends far less each time, so half the memory is enough.

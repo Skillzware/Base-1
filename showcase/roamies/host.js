@@ -87,14 +87,15 @@
   let agent = null;
   const getAgent = () => (agent ??= Roamie.tiles?.find((t) => t.creature?.agent)?.creature.agent ?? null);
 
-  // ---------- typing: an input bubble, or the field beside the cursor ----------
+  // ---------- typing: an input bubble, the island's typing box, or the field beside the cursor ----------
   // The bubble (API keys, Allow/Decline, the area follow-up): a real (invisible) input collects keys, so paste, IME
-  // and key repeat all just work. Type to ask (m.bar) shows its own field beside the cursor instead (ask-bar.js).
+  // and key repeat all just work. Type to ask (m.bar) opens a box in the dynamic island (notch.js typeBox), the same
+  // feel as the voice take; ask-bar.js is the fallback where there's no island.
   const field = document.createElement('input');
   Object.assign(field.style, { position: 'fixed', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
   // Its name is its look's (the sidecar's LOOKS).
-  const NAMES = { classic: 'Roamie', jarvis: 'JARVIS', glayos: 'GlayOS', ultren: 'Ultren', anime: 'Anime Girl', sarah: 'Sarah', adrian: 'Adrian', rita: 'Rita X' };
-  field.setAttribute('aria-label', 'Message for Roamie');
+  const NAMES = { jarvis: 'Base-1' };
+  field.setAttribute('aria-label', 'Message for Base-1');
   field.autocomplete = 'off'; field.spellcheck = false;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(field));
   if (document.body) document.body.appendChild(field);
@@ -115,15 +116,29 @@
     if (label != null) field.setAttribute('aria-label', label);
     field.blur(); field.value = '';
     typing(false);
-    h.close();
+    h.close(text);
     if (id) send({ type: 'answer', id, text });
     // A typed request: the capsule comes out now, not when the brain gets round to starting the turn.
-    if (id && text && ask0?.bar && notchOn()) N().begin();
+    if (id && text && (ask0?.bar || ask0?.island) && notchOn()) N().begin();
   };
   const openAsk = (m) => {
     const a = getAgent();
     if (!a) return;
+    if (away) comeBack(); // a question needs the answer it's about: bring back what it said first
     if (ask) finishAsk(null);
+    if (m.bar && !m.mask && !m.choices && Roamie.notch) {
+      // Type-to-ask: a box in the dynamic island, same feel as the voice take (the flag holds the capsule open the
+      // way voiceCap does). The hidden field still collects the keys; set() mirrors them into the island live.
+      typeCap = true;
+      endTalk();
+      field.value = m.value || '';
+      field.type = 'text';
+      const h = Roamie.notch.typeBox(m.prompt || m.placeholder || '');
+      ask = { id: m.id, island: true, h, choices: null, sel: -1, label: null };
+      h.set(field.value, field.value.length);
+      focusField();
+      return;
+    }
     if (m.bar && bar && !m.mask && !m.choices) {
       // What it's saying stays up while you type: only what's sent interrupts it.
       ask = { id: m.id, bar: true, h: { close: () => bar.close(), focus() {} }, choices: null, sel: -1, label: null };
@@ -179,6 +194,9 @@
   // shows no thought cloud of its own. research: this turn's answer broke down into points, so it goes on the card.
   let hearing = false; // a voice take is open (the mic is on), so Esc can cancel it
   let waveTurn = false, research = false, heardText = false, spoken = '', fromWeb = false, listenTake = 0;
+  // away: sent away mid-answer (the summon toggle). The turn keeps going without them — only the voice stops —
+  // and what it said meanwhile piles up here, to be shown all at once when it's called back (comeBack).
+  let away = false, awayText = '', awayEnd = null;
   // agentish: they asked for an agent, so the agents' corner hatches one instead of the thought cloud.
   let agentish = false;
   // An answer that turns into points (or cites sources) reads better on the card than in a bubble.
@@ -195,11 +213,19 @@
   let current = null;
   const MOODS = { hype: 'happy', wave: 'happy', upset: 'annoyed', remind: 'concerned', motivate: 'determined' };
   // Notch mode (notch.js): the turn plays in the capsule at the notch instead of beside the cursor.
-  const notchOn = () => !!Roamie.notch?.enabled;
+  // Voice mode (⌃⌥) always plays there too, whatever the setting: the Mac-style island pops out for the
+  // take with the Base-1 mark and the live waveform, and folds back in when it's done. Type-to-ask opens
+  // its typing box there too (typeCap). Each stays on for the whole turn; notch.js calls _onClose when the
+  // capsule really goes away, which drops the flags again.
+  let voiceCap = false, typeCap = false;
+  const notchOn = () => voiceCap || typeCap || !!Roamie.notch?.enabled;
   // One place per setting: in notch mode everything (state and replies) is in the capsule.
   const capR = notchOn;
   const N = () => Roamie.notch;
-  if (Roamie.notch) Roamie.notch._busy = () => responding;
+  if (Roamie.notch) {
+    Roamie.notch._busy = () => responding;
+    Roamie.notch._onClose = () => { voiceCap = false; typeCap = false; };
+  }
   const toolWords = (anim) => {
     if (anim.tool === 'web') return webStatus(anim);
     const w = [anim.label, anim.detail].filter(Boolean).join(' ');
@@ -246,6 +272,7 @@
       while (jobs.length > 2 && jobs[0].result !== undefined) jobs.shift();
       const job = jobs.shift(), a = getAgent();
       if (!a) break;
+      if (away) { jobs.unshift(job); break; } // sent away: the tags wait on the queue (comeBack starts them again)
       current = job;
       job.h = a.tool(job.anim.tool, { variant: job.anim.variant, label: job.anim.label, detail: job.anim.detail, live: true, rect: job.target, rectName: job.targetName });
       if (job.image) job.h.state.image = job.image;
@@ -254,7 +281,7 @@
       current = null;
     }
     // Every queued tool has finished but the turn is still going: keep a quiet thinking tag up until the next thing.
-    if (responding && !notchOn() && !speech && !thought && !listen?.open && !research && !agentish && !Roamie.ink?.playing) {
+    if (responding && !away && !notchOn() && !speech && !thought && !listen?.open && !research && !agentish && !Roamie.ink?.playing) {
       thought = getAgent()?.think('', { stream: true, quiet: true }) ?? null;
     }
   }
@@ -283,12 +310,37 @@
     agentEvent(e);
   }
   function flushDeferred() { const q = deferred; deferred = null; for (const e of q ?? []) agentEvent(e); }
+  // Called back from away: show everything the answer said while it was gone, then how it ended. A new request
+  // (case 'start') drops it instead — the new turn is what matters now. Only the display runs here; the bookkeeping
+  // (responding, the panel, the job tags) already happened when the end arrived.
+  const comeBack = () => {
+    if (!away) return;
+    away = false;
+    const t = awayText, end = awayEnd;
+    awayText = ''; awayEnd = null;
+    // The bubble lives on the Roamie: it has to be back on screen for the words (or an error line) to land.
+    if (!notchOn()) { const a = getAgent(); if (a && !a.visible && (t || responding || end?.type === 'error')) a.show(); }
+    if (t) { spoken = ''; agentEvent({ type: 'text', text: t }); }
+    if (end?.type === 'error') {
+      endTalk(); // the replayed words stop at the failure
+      if (capR()) N().fail(end.message);
+      else if (notchOn()) N().close();
+      else getAgent()?.say(end.message, { mood: 'concerned' });
+    } else if (end) {
+      if (capR()) N().done({ speech: end.speech, ...(end.rate ? { rate: (good) => send({ type: 'feedback', good }) } : {}) });
+      else endTalk(); // the replayed bubble closes: the turn is over
+    } else if (!t && capR() && responding) N().think(); // back mid-thought: the capsule says so again
+    // Tool tags held while it was away start showing again.
+    if (!current && jobs.length) playTools();
+  };
   function agentEvent(e) {
     const a = getAgent();
     if (!a) return;
     switch (e.type) {
       case 'start':
         dropAutoListen();
+        // A new request supersedes an answer that was sent away: drop what it never showed.
+        away = false; awayText = ''; awayEnd = null;
         // A new request: no tool of an earlier one is still running, whatever was missed (a cut-off call). Its tag
         // ends instead of staying up, with this request's tags queued behind it.
         for (const j of [current, ...jobs]) if (j && j.result === undefined) { j.result = false; j.h?.done(true); }
@@ -307,6 +359,7 @@
         else if (!listen?.open && !waveTurn) thought = a.think('', { stream: true });
         break;
       case 'thinking':
+        if (away) break; // sent away: it thinks in peace
         if (notchOn()) { if (!research && !agentish) N().think(e.text); break; }
         if (speech || listen?.open || research || agentish || (waveTurn && !a.visible)) break;
         if (!thought) thought = a.think('', { stream: true, quiet: true });
@@ -319,6 +372,8 @@
           panel()?.append(e.text);
           break;
         }
+        // Sent away mid-answer: the words pile up instead of showing (comeBack shows them all at once).
+        if (away) { awayText += e.text; break; }
         if (capR()) {
           // An answer that turns into points moves to the card, as it does from the bubble.
           if (LISTY.test(spoken + e.text)) {
@@ -361,6 +416,7 @@
         if (!e.anim) break;
         if (notchOn()) {
           if (e.anim.tool === 'web') { fromWeb = true; if (research) { research = 'looking'; panel()?.status(webStatus(e.anim)); break; } }
+          if (away) break; // sent away: no tag in the capsule (queued ones wait for its return)
           N().tool(toolWords(e.anim));
           break;
         }
@@ -371,6 +427,7 @@
           fromWeb = true;
           if (research) { research = 'looking'; panel()?.status(webStatus(e.anim)); break; }
         }
+        if (away) break; // sent away: the tag waits (playTools holds the queue until it's back)
         jobs.push({ id: e.id, anim: e.anim }); playTools();
         break;
       case 'tool_end':
@@ -379,7 +436,7 @@
       // A drawing's next segment (beats with their places already on screen), or clearing what's drawn.
       case 'draw':
         endTalk();
-        if (notchOn()) N().yieldTo('Showing you');
+        if (notchOn() && !away) N().yieldTo('Showing you');
         Roamie.ink?.play(e);
         break;
       case 'ink_clear': Roamie.ink?.clear(e); break;
@@ -405,11 +462,17 @@
         img.src = e.src;
         break;
       }
-      // The parts of a "do this, then that" request, ticking off.
-      case 'trail': a.cards?.trail(e); break;
+      // The parts of a "do this, then that" request, ticking off. In the capsule (voice/type turn) the plan is a
+      // checklist inside it; otherwise it's the card's trail.
+      case 'trail':
+        if (away) break;
+        // In the capsule (a voice/type turn) the plan is a checklist inside it; once the reply has moved to the
+        // research card, the plan ticks off there with it. Otherwise it's the card's trail.
+        if (capR() && !research) N().trail(e); else a.cards?.trail(e);
+        break;
       case 'emote':
         nextMood = MOODS[e.action] ?? null;
-        if (!capR()) a.act(e.action);
+        if (!capR() && !away) a.act(e.action); // away: the Roamie mustn't pop back up for a wave
         break;
       case 'done':
         responding = false;
@@ -418,10 +481,12 @@
         if (research) panel()?.end(fromWeb ? 'From the web' : 'Answer');
         research = waveTurn = false;
         endTalk();
+        reportSaid(e.speech);
+        // Sent away mid-answer: the end waits for its return (no capsule, no auto-listen while it's gone).
+        if (away) { awayEnd = { type: 'done', speech: e.speech, rate: e.rate }; break; }
         // A request that did something can be rated: Good or Wrong under the reply (the sidecar learns from it).
         if (notchOn()) N().done({ speech: e.speech, ...(e.rate ? { rate: (good) => send({ type: 'feedback', good }) } : {}) });
         if (e.listen) waitThenListen(e.listen);
-        reportSaid(e.speech);
         break;
       case 'error':
         dropAutoListen();
@@ -433,6 +498,8 @@
         endTalk();
         reportSaid(e.speech);
         for (const j of [current, ...jobs]) if (j && j.result === undefined) settle(j.id, true);
+        // Sent away mid-answer: the failure line waits for its return too.
+        if (away) { awayEnd = { type: 'error', message: e.message, speech: e.speech }; break; }
         if (capR()) N().fail(e.message);
         else if (notchOn()) N().close();
         else a.say(e.message, { mood: 'concerned' });
@@ -449,7 +516,9 @@
     if ((m.type === 'state' && m.state !== 'listening') || m.type === 'final') hearing = false;
     if (m.type === 'state' && m.state === 'listening') {
       hearing = true;
+      voiceCap = !!Roamie.notch; // the island takes the whole voice turn, from here to the capsule folding back in
       dropAutoListen();
+      away = false; awayText = ''; awayEnd = null; // a new take supersedes an answer that was sent away
       if (ask) finishAsk(null);
       endTalk();
       heard = null;
@@ -540,16 +609,16 @@
 
   window.__roamieHost = (m) => {
     Roamie.wake?.(); // the frame loop naps while the sidekick is hidden
-    if (m.kind === 'speech') { Roamie.voiceOut?.handle(m); return; } // plays on, even while it changes screens
+    if (m.kind === 'speech') { if (away) return; Roamie.voiceOut?.handle(m); return; } // plays on, even while it changes screens — unless it was sent away
     if (m.kind === 'volume') { Roamie.voiceOut?.setVolume(m.v); if (Roamie.sfx) Roamie.sfx.volume = m.v; return; }
     if (held) { held.q.push(m); return; }
-    if (m.kind === 'notch') { if (Roamie.notch) { Roamie.notch.enabled = !!m.on; if (m.style) Roamie.notch.style = m.style; if (!m.on) Roamie.notch.close(); } return; }
+    if (m.kind === 'notch') { if (Roamie.notch) { Roamie.notch.enabled = !!m.on; if (m.style) Roamie.notch.style = m.style; if (m.skin) Roamie.notch.skin = m.skin; if (!m.on) Roamie.notch.close(); } return; }
     if (m.kind === 'sound') { if (Roamie.sfx) Roamie.sfx.enabled = m.on; return; }
     if (m.kind === 'size') { for (const t of Roamie.tiles ?? []) t.creature.setForm?.(m.size); return; }
     if (m.kind === 'look') {
       for (const t of Roamie.tiles ?? []) t.creature.setLook?.(m.look);
-      field.setAttribute('aria-label', `Message for ${NAMES[m.look] ?? NAMES.classic}`);
-      if (Roamie.notch) { Roamie.notch.name = NAMES[m.look] ?? NAMES.classic; Roamie.notch.look = m.look; }
+      field.setAttribute('aria-label', `Message for ${NAMES[m.look] ?? NAMES.jarvis}`);
+      if (Roamie.notch) { Roamie.notch.name = NAMES[m.look] ?? NAMES.jarvis; Roamie.notch.look = m.look; }
       return;
     }
     if (!getAgent()) return;
@@ -579,25 +648,31 @@
     if (m.kind === 'summon') {
       // ⌃⌥S toggles; the menu's Show Sidekick only ever shows. With the capsule on, it's the capsule that comes out.
       if (notchOn()) {
+        // Sent away mid-answer: the turn keeps going and what it says waits here (comeBack). Toggling again, or an
+        // explicit Show, brings it back; Hide while it's already gone does nothing.
+        if (away) { if (m.show !== false) comeBack(); return; }
         if (!N().active) N().hello();
         else if (!m.show) {
-          if (responding || Roamie.voiceOut?.playing()) { send({ type: 'menu', id: 'stop', via: 'hide' }); Roamie.voiceOut?.stop(); }
+          if (responding) { away = true; awayText = spoken; awayEnd = null; endTalk(); }
+          if (responding || Roamie.voiceOut?.playing()) Roamie.voiceOut?.stop(); // only the voice stops; the turn goes on
           N().close();
         }
         return;
       }
       const a = getAgent();
-      if (m.show || !a.visible) { if (a.show({ summoned: true })) a.act('wave'); Roamie.agentHome?.show?.(); }
+      if (m.show || !a.visible) { if (a.show({ summoned: true })) a.act('wave'); comeBack(); Roamie.agentHome?.show?.(); }
       else {
-        // Sent away mid-answer: it stops talking too, like Esc (#108).
-        if (responding || Roamie.voiceOut?.playing()) { send({ type: 'menu', id: 'stop', via: 'hide' }); Roamie.voiceOut?.stop(); }
+        // Sent away mid-answer: only the voice stops, like Esc but non-destructive — the answer keeps going and
+        // waits to be shown when it's called back (#hide-keeps-working).
+        if (responding) { away = true; awayText = spoken; awayEnd = null; endTalk(); }
+        if (responding || Roamie.voiceOut?.playing()) Roamie.voiceOut?.stop();
         a.hide();
         // The agents' corner is part of the same summon: it leaves too, and comes back with the next one.
         Roamie.agentHome?.hide?.();
       }
       return;
     }
-    if (m.kind === 'say') { if (!ask || ask.bar) { if (capR()) N().say(m.text); else getAgent().say(m.text, { mood: m.mood ?? null }); } } // the field leaves the bubble free
+    if (m.kind === 'say') { if (away) return; if (!ask || ask.bar) { if (capR()) N().say(m.text); else getAgent().say(m.text, { mood: m.mood ?? null }); } } // the field leaves the bubble free
     else if (m.kind === 'ask') openAsk(m);
     else if (m.kind === 'cancel_ask') { if (ask?.id === m.id) { ask.id = null; finishAsk(null); } }
     else if (m.kind === 'agent') onAgent(m.e);
@@ -613,7 +688,8 @@
   // way out once the Roamie has gone). Cards left on screen have their own close button and don't hold Esc. The
   // reminders card does while it shows (it goes by itself in a few seconds).
   // A voice turn counts too: on macOS the sidekick steps away while the mic is on and until the answer shows.
-  const up = () => !!(getAgent()?.visible || responding || Roamie.notch?.active || ask || Roamie.panel?.isOpen || Roamie.ink?.playing || Roamie.ink?.loose || Roamie.ink?.reminding || hearing || waveTurn || Roamie.voiceOut?.playing());
+  // Sent away (away): nothing of it is on screen, so the shell holds no Esc for it either — Esc comes back with it.
+  const up = () => !away && !!(getAgent()?.visible || responding || Roamie.notch?.active || ask || Roamie.panel?.isOpen || Roamie.ink?.playing || Roamie.ink?.loose || Roamie.ink?.reminding || hearing || waveTurn || Roamie.voiceOut?.playing());
   function onEsc() {
     dropAutoListen();
     const a = getAgent();

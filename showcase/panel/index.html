@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Roamies</title>
+<title>Base-1</title>
 <link rel="stylesheet" href="../onboarding/onboarding.css">
 <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-<div class="frame shut" id="frame">
+<div class="frame shut" id="frame" data-tab="home">
 <header class="head">
-  <!-- The Roamie itself, in its current look: it reacts to what's going on (decorative; the status line says it). -->
+  <!-- The Roamie itself, in its current look: it reacts to what's going on (the status line says it). -->
   <canvas class="avatar" id="avatar" aria-hidden="true"></canvas>
   <div class="head-text">
     <div class="who">
       <span class="led" id="led" aria-hidden="true"></span>
-      <h1 id="title">Roamies</h1>
+      <h1 id="title">Base-1</h1>
       <span class="ver" id="ver"></span>
       <!-- Updates, on every page: Check for updates, then Update to x (it installs and restarts), then Done. -->
       <button class="px btn ghost mini" type="button" id="head-update" hidden></button>
@@ -23,47 +23,51 @@
       <!-- Close, last on the row: some Linux desktops never say the panel lost focus, so clicking away can't close it (#135). -->
       <button class="link ibtn head-close" type="button" id="head-close" aria-label="Close the panel" data-tip="Close (Esc)"></button>
     </div>
-    <p class="by" id="by">By Ken Kai</p>
+    <p class="by" id="by">Made by Skillzware</p>
     <!-- What it's doing and the model, for screen readers; on screen the LED shows it. -->
     <p class="sr-only" id="now" role="status" aria-live="polite"></p>
     <p class="saying" id="saying" aria-hidden="true"></p>
   </div>
 </header>
 
-<div class="split">
+<main class="body">
   <!-- One page per concern: what's going on, what it remembers, then a page for each group of settings. -->
-  <nav class="side" aria-label="Panel">
-    <ul class="nav">
-      <li><button class="px navi" type="button" id="nav-home" data-page="home" aria-controls="pane-home" aria-current="page">Home<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-memory" data-page="memory" aria-controls="pane-memory">Memory<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-abilities" data-page="abilities" aria-controls="pane-abilities">Abilities<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-model" data-page="model" aria-controls="pane-model">Model<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-appearance" data-page="appearance" aria-controls="pane-appearance">Appearance<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-speaking" data-page="speaking" aria-controls="pane-speaking">Speaking<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-listening" data-page="listening" aria-controls="pane-listening">Listening<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-shortcuts" data-page="shortcuts" aria-controls="pane-shortcuts">Shortcuts<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-general" data-page="general" aria-controls="pane-general">General<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-about" data-page="about" aria-controls="pane-about">About<span class="dot" aria-hidden="true"></span></button></li>
-      <li><button class="px navi" type="button" id="nav-whatsnew" data-page="whatsnew" aria-controls="pane-whatsnew">What's new<span class="dot" aria-hidden="true"></span></button></li>
-    </ul>
-  </nav>
-  <main class="body">
-    <section class="pane" id="pane-home" aria-labelledby="nav-home"></section>
-    <section class="pane" id="pane-memory" aria-labelledby="nav-memory" hidden></section>
-    <section class="pane" id="pane-abilities" aria-labelledby="nav-abilities" hidden></section>
-    <section class="pane" id="pane-model" aria-labelledby="nav-model" hidden></section>
-    <section class="pane" id="pane-appearance" aria-labelledby="nav-appearance" hidden></section>
-    <section class="pane" id="pane-speaking" aria-labelledby="nav-speaking" hidden></section>
-    <section class="pane" id="pane-listening" aria-labelledby="nav-listening" hidden></section>
-    <section class="pane" id="pane-shortcuts" aria-labelledby="nav-shortcuts" hidden></section>
-    <section class="pane" id="pane-general" aria-labelledby="nav-general" hidden></section>
-    <section class="pane" id="pane-about" aria-labelledby="nav-about" hidden></section>
-    <section class="pane" id="pane-whatsnew" aria-labelledby="nav-whatsnew" hidden></section>
-  </main>
-</div>
+  <section class="pane" id="pane-home" aria-labelledby="nav-home"></section>
+  <section class="pane" id="pane-activity" aria-labelledby="nav-activity" hidden></section>
+  <section class="pane" id="pane-memory" aria-labelledby="nav-memory" hidden></section>
+  <section class="pane" id="pane-abilities" aria-labelledby="nav-abilities" hidden></section>
+  <section class="pane" id="pane-model" aria-labelledby="nav-model" hidden></section>
+  <!-- Speaking and Listening are one section now: what comes out and what goes in. -->
+  <section class="pane" id="pane-voice" aria-labelledby="nav-voice" hidden></section>
+  <section class="pane" id="pane-shortcuts" aria-labelledby="nav-shortcuts" hidden></section>
+  <section class="pane" id="pane-general" aria-labelledby="nav-general" hidden></section>
+</main>
 <p class="note" id="note" role="status" aria-live="polite" hidden></p>
+<!-- Navigation is one round button in the island's bottom-left corner. Pressing it pops a window out of
+     the button — same black glass as the island — listing every section: the one you're on lit, the ones
+     you've walked past greyed but still there, the rest quiet. -->
+<nav class="dock" aria-label="Sections">
+  <div class="navpop" id="navpop">
+    <p class="navpop-h" aria-hidden="true">Where to</p>
+    <ul class="nav">
+      <li><button class="navi" type="button" id="nav-home" data-page="home" aria-controls="pane-home" aria-current="page"><span class="lb">Home</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-activity" data-page="activity" aria-controls="pane-activity"><span class="lb">Activity</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-memory" data-page="memory" aria-controls="pane-memory"><span class="lb">Memory</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-abilities" data-page="abilities" aria-controls="pane-abilities"><span class="lb">Abilities</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-model" data-page="model" aria-controls="pane-model"><span class="lb">Model</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-voice" data-page="voice" aria-controls="pane-voice"><span class="lb">Voice</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-shortcuts" data-page="shortcuts" aria-controls="pane-shortcuts"><span class="lb">Shortcuts</span><span class="dot" aria-hidden="true"></span></button></li>
+      <li><button class="navi" type="button" id="nav-general" data-page="general" aria-controls="pane-general"><span class="lb">General</span><span class="dot" aria-hidden="true"></span></button></li>
+    </ul>
+  </div>
+  <button class="navbtn" type="button" id="navbtn" aria-expanded="false" aria-controls="navpop" aria-label="Sections" data-tip="Sections">
+    <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="dot" aria-hidden="true"></span>
+  </button>
+</nav>
 <!-- Tooltip: what a choice is for and what it costs. The same text is each option's description for screen readers. -->
 <div class="px tip" id="tip" aria-hidden="true" hidden></div>
+<!-- The sign-in prompt for an app: it covers the whole panel, so it lives outside the pages. -->
 
 </div>
 <script src="../roamies/core.js"></script>
