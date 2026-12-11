@@ -473,19 +473,20 @@ final class AutoGain {
     }
 }
 
-// The wake phrase, "Hey Roamies": a greeting, then the name, at the start of something said (the text's start or
-// after a sentence end). Near-misses the recogniser really writes count too ("Romies", "Roamie's", "Roomies").
+// The wake phrase, "Hey Base": a greeting, then the name, at the start of something said (the text's start or
+// after a sentence end). A name of the user's own still takes the near-misses the recogniser really writes
+// ("Jervis", "Jar vis"); the default name must be heard as it is.
 // The name can be the user's own ("Hey Jarvis"); the greeting stays, so the name alone in a sentence never wakes it.
 enum WakeWord {
     static let greetings: Set<String> = ["hey", "hi", "hay", "heya", "hiya"]
     static let defaultNames = ["base"]
     // Set and read on the main thread.
     private(set) static var names = defaultNames
-    /// The chosen name as a word for the recogniser's hints ("Jarvis"); nil for Roamies.
+    /// The chosen name as a word for the recogniser's hints ("Jarvis"); nil for the default name.
     private(set) static var custom: String?
     static var hints: [String] { ["Base"] + (custom.map { [$0] } ?? []) }
 
-    /// Sets the name after the greeting; nil, "" or Roamies goes back to Roamies. Letters only, 4 to 20 of them;
+    /// Sets the name after the greeting; nil, "" or Base goes back to Base. Letters only, 4 to 20 of them;
     /// anything else is refused (returns false) and the name stays as it was.
     @discardableResult static func setName(_ raw: String?) -> Bool {
         let w = (raw ?? "").lowercased().filter { $0.isLetter }
@@ -496,13 +497,13 @@ enum WakeWord {
         return true
     }
 
-    /// Whether a heard word (within the allowed edits) is shaped like the name. Roamies keeps its own tuned rule.
+    /// Whether a heard word is shaped like the name: the same first letter, at least as long.
     static func plausible(_ heard: String) -> Bool {
         guard let n = names.first else { return false }
         return heard.first == n.first && heard.count >= n.count
     }
 
-    /// Edits allowed for the next word, and one fewer for two words joined ("Roam ies"). A short name of the user's own
+    /// Edits allowed for the next word, and one fewer for two words joined ("Jar vis"). A short name of the user's own
     /// must be heard exactly ("Nova" mustn't take "Nora"); 6 or 7 letters allow one edit, longer ones two.
     static var allowedEdits: Int {
         guard custom != nil else { return 0 }
@@ -1287,36 +1288,22 @@ if args.contains("--test-wake") {
         print("\(got == want ? "ok" : "FAIL") \"\(text)\" -> \(got.map { "\"\($0)\"" } ?? "no wake")")
         if got != want { bad += 1 }
     }
-    check("Hey Roamies", "")
-    check("Hey Roamies, open Safari.", "open Safari.")
-    check("hey roamies open safari", "open safari")
-    check("Hey, Roamies.", "")
-    check("Hi Roamies what time is it?", "what time is it?")
-    check("Hey Romies", "")
-    check("Hey Roamie's, open Notes", "open Notes")
-    check("Hey Roamie", "")
-    check("Hey Roomies, play some music", "play some music")
-    check("Hey Romi's", "")
-    check("Hey, Romees.", "")
-    check("Hey Romy's", nil) // three edits away
-    check("Hey roam ies, hello", "hello")
-    check("That's it. Hey Roamies, open Mail", "open Mail")
-    check("HEY ROAMIES! What's on today?", "What's on today?")
-    check("Hey Roamies\u{2019} open notes", "open notes")
-    check("Hey Ronnie", nil)
-    check("Hey Robbie, come here", nil)
-    check("Hey Rome", nil)
-    check("Hey rooms", nil)
-    check("Hey ramen", nil)
-    check("Hey Remy", nil)
-    check("Hey rhymes", nil)
-    check("Hey room is ready", nil)
-    check("Roamies is great", nil)
-    check("I told him hey Roamies", nil)
-    check("Um hey Roamies, open Mail", "open Mail")
-    check("Okay, hi Roamies", "")
-    check("The hey Romies what time is it", "what time is it")
-    check("So I said hey Roamies", nil)
+    check("Hey Base", "")
+    check("Hey Base, open Safari.", "open Safari.")
+    check("hey base open safari", "open safari")
+    check("Hey, Base.", "")
+    check("Hi Base what time is it?", "what time is it?")
+    check("That's it. Hey Base, open Mail", "open Mail")
+    check("HEY BASE! What's on today?", "What's on today?")
+    check("Hey Base\u{2019} open notes", "open notes")
+    check("Hey Bass", nil)
+    check("Hey Basecamp", nil)
+    check("Base is great", nil)
+    check("I told him hey Base", nil)
+    check("Um hey Base, open Mail", "open Mail")
+    check("Okay, hi Base", "")
+    check("The hey Base what time is it", "what time is it")
+    check("So I said hey Base", nil)
     check("Hey there", nil)
     check("Hey", nil)
     check("Hey. Roamies", nil)
@@ -1346,7 +1333,7 @@ if args.contains("--test-wake") {
     check("Hey Nova, play music", "play music")
     check("Hey Nora", nil) // a short name must be heard exactly
     named(true, "")
-    check("Hey Roamies, open Mail", "open Mail")
+    check("Hey Base, open Mail", "open Mail")
     check("Hey Jarvis", nil)
     exit(bad == 0 ? 0 : 1)
 }
