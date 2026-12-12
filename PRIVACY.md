@@ -117,4 +117,4 @@ Changes to this notice are made in this file on GitHub, so its history shows wha
 
 ## Questions
 
-Email [ken@kenkais.com](mailto:ken@kenkais.com) or [open an issue](https://github.com/KenKaiii/Roamies/issues).
+[Open an issue](https://github.com/Skillzware/Base-1/issues) and the maintainers will get back to you.
