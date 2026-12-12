@@ -145,7 +145,10 @@ jobs:
             if (Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet) { $started = $true; break }
           }
           $alive = -not $run.HasExited
-          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null }
+          # taskkill can answer "The operation attempted is not supported" for parts of the tree the runner
+          # won't let us touch; the job object reaps the rest at job end, so a failed kill must not fail a
+          # test that already passed (pwsh exits the step with the last native command's code).
+          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null; $global:LASTEXITCODE = 0 }
           if (-not ($started -and $alive)) {
             Get-Content (Join-Path $env:USERPROFILE 'Roamies/Data/logs/sidekick.log') -ErrorAction SilentlyContinue | Select-Object -Last 40
             throw "The installed Base-1 didn't start its sidecar (started: $started, still running: $alive)"
