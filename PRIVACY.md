@@ -83,7 +83,7 @@ and stays on your computer:
 | `Skills/`                | the skills Base-1 learned or you installed, one folder each with its `SKILL.md`   |
 | `Agents/`                | what background agents made                                                         |
 
-Your AI sign-ins are in `~/.gg/auth.json` (on Windows, `%USERPROFILE%\.gg\auth.json`), shared with GG Coder.
+Your AI sign-ins are in `~/.gg/auth.json` (on Windows, `%USERPROFILE%\.gg\auth.json`).
 
 Older versions kept Base-1's data in `~/.gg/sidekick` and `~/.gg/sidekick.json`. The first launch after
 updating copies it into `~/Roamies/Data` and leaves the old copy where it was, with a `MOVED.txt` note. You can

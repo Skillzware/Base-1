@@ -3,10 +3,6 @@
 </p>
 
 <p align="center">
-  <img src="docs/art/hero.gif" alt="JARVIS, a glowing globe of LED dots, ripples as it says &quot;At your service.&quot; beside a mouse cursor, while the other looks wave and hop on either side">
-</p>
-
-<p align="center">
   <strong>A little buddy that lives on your screen and keeps you on track.</strong>
 </p>
 
@@ -20,6 +16,20 @@ Base-1 is a little AI buddy that lives on your desktop. It stays by your cursor,
 voice, keeps track of what you said you'd do and nudges you when it's due.
 
 > ⭐ **If Base-1 keeps you on track, give it a star.** It's the main way other people find it.
+
+## Download
+
+| Platform | Where to get it |
+| --- | --- |
+| **Windows 64-bit** (most PCs) | [Latest release](https://github.com/Skillzware/Base-1/releases/latest) → `Base-1_<version>_x64-setup.exe` |
+| **Windows 32-bit** (older PCs) | [Latest release](https://github.com/Skillzware/Base-1/releases/latest) → `Base-1_<version>_x86-setup.exe` |
+| **macOS** | [Release workflow runs](https://github.com/Skillzware/Base-1/actions/workflows/release.yml) → newest run → **Base-1-&lt;tag&gt;-macos** artifact (`.dmg` and `.app`) |
+| **Linux** | [Release workflow runs](https://github.com/Skillzware/Base-1/actions/workflows/release.yml) → newest run → **Base-1-&lt;tag&gt;-linux** artifact (`.AppImage`, `.deb`, `.rpm`) |
+
+<sub>The macOS and Linux builds are artifacts of the latest successful **Release** workflow run: open the newest
+run, scroll to **Artifacts**, and download from there. GitHub requires you to be signed in to download artifacts,
+and they expire 90 days after the run. The `.sig` files on the release are update signatures — the app downloads
+them itself; you never need them.</sub>
 
 ## Why Base-1
 
@@ -48,18 +58,10 @@ voice, keeps track of what you said you'd do and nudges you when it's due.
 
 ## JARVIS shows you how
 
-<p align="center">
-  <img src="docs/art/jarvis-shows-you-how.gif" alt="Asked &quot;How do I export this as an MP4?&quot;, JARVIS turns into its reticle cursor, rings the Format menu, then MP4, then the Export button in a video editor, waiting for each click while a caption reads each step">
-</p>
-
 Ask how to do something in any app. JARVIS turns into its cursor, rings the exact button on your real screen,
 says the step out loud and waits for your click before showing the next one.
 
 ## JARVIS explains anything
-
-<p align="center">
-  <img src="docs/art/jarvis-explains.gif" alt="Asked how black holes work while reading Wikipedia, JARVIS draws an answer card tied to the page, a turning 3D black hole with its glowing disk, underlines the key sentence and adds a discovery timeline">
-</p>
 
 Ask about whatever you're looking at. JARVIS sketches the answer right beside it while it talks: cards, graphs,
 timelines, photos, molecules and turning 3D models, all in its own glowing ink. Ask it to change any part, or
@@ -72,7 +74,7 @@ quizzes you answer with a click.
 - **The Base-1 panel:** click the menu bar or tray icon (on Linux, **Open Panel** in its menu) for what it's doing, what it remembers, and every setting.
 - **Safe by default:** file edits, commands and app control stay off until you turn them on, and risky steps always ask.
 - **Shows its work:** every tool plays its own animation, so you can see what it's doing.
-- **Where keys live:** your Fish Audio or Gemini voice key stays in the macOS Keychain (encrypted with Windows DPAPI on Windows, in your desktop's keyring on Linux). AI sign-ins are stored in `~/.gg/auth.json`, shared with GG Coder.
+- **Where keys live:** your Fish Audio or Gemini voice key stays in the macOS Keychain (encrypted with Windows DPAPI on Windows, in your desktop's keyring on Linux). AI sign-ins are stored in `~/.gg/auth.json`.
 - **Out of the way:** no Dock or taskbar button, a shortcut shows or hides it (see the table), Esc stops a reply.
 - **Updates itself:** updates are signature-checked before they install, then it restarts itself. The Windows installer isn't code-signed yet, so SmartScreen warns the first time. On Linux only the AppImage updates itself.
 - **Quick setup:** permissions, sign-in and a short chat so it gets to know you.
@@ -144,7 +146,8 @@ Windows and Linux uses [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvid
 
 <sub>The first time you sign in with Claude, Base-1 downloads Claude Code (about 140 MB). On Windows and Linux, the voice model (about 670 MB) downloads once at setup.</sub>
 
-<sub>Releases are Windows installers for now (64-bit and 32-bit). macOS and Linux builds work from source with the same `./build.sh` above.</sub>
+<sub>Windows releases carry installers for both 64-bit and 32-bit; the macOS and Linux builds are in the latest
+Release workflow run (see [Download](#download)), and everything builds from source with the same `./build.sh` above.</sub>
 
 ## Local models
 
@@ -194,7 +197,7 @@ says so itself). The server has to answer before it's saved. Start it with tool 
 
 <sub>With a model on your computer, your messages and screenshots stay on it. A server on another machine gets them
 over your network, so use `https://` or a network you trust. A server's key is saved with your other sign-ins in
-`~/.gg/auth.json` (shared with GG Coder), not in Base-1's settings file.</sub>
+`~/.gg/auth.json`, not in Base-1's settings file.</sub>
 
 ## Linux (beta)
 
@@ -255,7 +258,7 @@ about the screen, go to the AI provider you pick. [PRIVACY.md](PRIVACY.md) lists
 
 1. Turn off **Open at login** (panel > Behavior), then uninstall Base-1 from Settings > Apps.
 2. Delete the `%USERPROFILE%\Roamies` folder, and `%USERPROFILE%\.gg\sidekick` and `%USERPROFILE%\.gg\sidekick.json` if
-   they're there from an older version. Keep `auth.json` if you use GG Coder.
+   they're there from an older version.
 3. Delete the voice model folder, `%LOCALAPPDATA%\Roamies\models`.
 
 **macOS:**
@@ -263,7 +266,7 @@ about the screen, go to the AI provider you pick. [PRIVACY.md](PRIVACY.md) lists
 1. Turn off **Open at login** (panel > Behavior), then quit Base-1 from the menu bar.
 2. Drag Base-1 from Applications to the Trash.
 3. Delete the `~/Roamies` folder (your settings, memory, chats, skills and what agents made), and `~/.gg/sidekick`
-   and `~/.gg/sidekick.json` if they're there from an older version. Keep `~/.gg/auth.json` if you use GG Coder.
+   and `~/.gg/sidekick.json` if they're there from an older version.
 4. Open Keychain Access, search for "Roamies" and delete the Fish Audio and Gemini voice keys.
 
 **Linux:**
@@ -271,32 +274,16 @@ about the screen, go to the AI provider you pick. [PRIVACY.md](PRIVACY.md) lists
 1. Turn off **Open at login** (panel > Behavior), then quit Base-1 from its tray menu (or the panel's About page).
 2. Remove the package (`sudo apt remove roamies` or `sudo dnf remove roamies`), or delete the AppImage.
 3. Delete the `~/Roamies` folder (the voice model is in `~/Roamies/Data/models`), and `~/.gg/sidekick` and
-   `~/.gg/sidekick.json` if they're there from an older version. Keep `~/.gg/auth.json` if you use GG Coder.
+   `~/.gg/sidekick.json` if they're there from an older version.
 4. Delete the Fish Audio key: `secret-tool clear service com.kenkai.roamies account fish-audio`.
-
-## Build with the framework
-
-Every buddy's brain is a [gg-framework](https://github.com/KenKaiii/gg-framework) agent running in a Node
-sidecar. Want to build your own? Install just what you need.
-
-- [**@kenkaiiii/gg-ai**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-ai/README.md): Connect to AI providers and stream responses.
-- [**@kenkaiiii/gg-agent**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-agent/README.md): Build agents that use your tools and work through tasks.
-- [**@kenkaiiii/gg-core**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-core/README.md): Model selection, authentication, and local model discovery.
-
-For your own agent, start here:
-
-```bash
-npm install @kenkaiiii/gg-ai @kenkaiiii/gg-agent
-```
-
-The package links above cover setup and usage. Base-1 is licensed under [AGPL-3.0](LICENSE): you can build
-on it, and if you distribute your changes or run them as a network service, you share their source under
-the same license.
 
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [Open an issue](https://github.com/Skillzware/Base-1/issues)
 to get started, read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request, and report security problems as described in [SECURITY.md](SECURITY.md).
+
+Base-1 is licensed under [AGPL-3.0](LICENSE): you can build on it, and if you distribute your changes or run
+them as a network service, you share their source under the same license.
 
 ## Credits
 

@@ -1,9 +1,11 @@
 # Release: tag a version (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or run it by hand.
 # Builds the signed Windows installers — 64-bit (x86_64) and 32-bit (i686) — and attaches them to a draft
-# GitHub release for you to review and publish. CI (ci.yml) builds and tests on Linux, macOS and Windows for
+# GitHub release for you to review and publish, plus macOS (.dmg/.app) and Linux (.AppImage/.deb/.rpm) builds
+# uploaded as workflow artifacts (the README's Download table points there; they don't join the release, since
+# the in-app updater only serves Windows). CI (ci.yml) builds and tests on Linux, macOS and Windows for
 # every push and pull request, without signing. The 32-bit leg is allowed to fail: the release goes out for
 # 64-bit either way, just without the x86 installer (the manifest then leaves windows-x86 out of latest.json).
-# Each build also uploads a signed update bundle; the manifest job writes latest.json, the feed the
+# Each Windows build also uploads a signed update bundle; the manifest job writes latest.json, the feed the
 # in-app updater reads from the newest published release.
 name: Release
 
@@ -171,6 +173,125 @@ jobs:
           [ ${#sigs[@]} -gt 0 ] || { echo "::error::No signed update installer was built"; exit 1; }
           files+=("${sigs[@]}")
           gh release upload "$TAG" "${files[@]}" --clobber
+
+  # macOS and Linux builds as workflow artifacts (the README's Download table points here). Same steps as CI's
+  # proven per-OS setup, but a release build through build.sh, signed with the updater key so the bundles carry
+  # signatures like the Windows ones. They are not attached to the release: the in-app updater only serves
+  # Windows installers.
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install sidecar dependencies
+        working-directory: showcase/tauri/sidecar
+        run: npm ci
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm test
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+          key: macos
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # build.sh copies the web files, bundles the sidecar, fetches the Node runtime, builds the Swift helpers
+      # (via build.rs), then runs `cargo tauri build` (release, targets "all" → .app and .dmg).
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./build.sh release
+
+      - name: Upload the macOS bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: Base-1-${{ github.ref_name }}-macos
+          path: |
+            showcase/tauri/src-tauri/target/release/bundle/dmg/*.dmg
+            showcase/tauri/src-tauri/target/release/bundle/macos/*.app
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install sidecar dependencies
+        working-directory: showcase/tauri/sidecar
+        run: npm ci
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm test
+
+      # Tauri's Linux build dependencies (v2.tauri.app/start/prerequisites, Debian list) — the same ones CI uses.
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-layer-shell-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev xvfb dbus-x11 xdotool
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+          key: linux
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # build.sh copies the web files, bundles the sidecar, fetches the Node runtime and ONNX Runtime, builds
+      # the voice helper, then runs `cargo tauri build` (release, targets "all" → AppImage, deb and rpm).
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./build.sh release
+
+      - name: Upload the Linux bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: Base-1-${{ github.ref_name }}-linux
+          path: |
+            showcase/tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+            showcase/tauri/src-tauri/target/release/bundle/deb/*.deb
+            showcase/tauri/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
 
   manifest:
     needs: build
