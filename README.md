@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/art/hero.gif" alt="JARVIS, a glowing globe of LED dots, ripples as it says &quot;At your service.&quot; beside a mouse cursor, while Roamie, Anime Girl, Sarah and Adrian wave and hop on either side">
+  <img src="docs/art/hero.gif" alt="JARVIS, a glowing globe of LED dots, ripples as it says &quot;At your service.&quot; beside a mouse cursor, while the other looks wave and hop on either side">
 </p>
 
 <p align="center">
@@ -31,10 +31,10 @@ voice, keeps track of what you said you'd do and nudges you when it's due.
 - **It does the clicking.** Opens apps, sites and files, and clicks or types in other apps for you (on Linux this needs the hands helper, which is Hyprland only for now).
 - **Your subscriptions.** Sign in with Claude or ChatGPT, or use an API key (Gemini, Grok, Kimi Code and more).
 
-| Pick your Roamie | What you get                                            |
+| Pick your buddy | What you get                                            |
 | ---------------- | ------------------------------------------------------- |
 | **JARVIS**       | **A glowing sphere of light that ripples as it speaks** |
-| Roamie           | The original: a tiny glowing pixel creature             |
+| Roamie           | A tiny glowing pixel creature (the default)             |
 | GlayOS           | A pixel robot head with one glowing eye                 |
 | Ultren           | A pixel chrome robot with glowing eyes                  |
 | Anime Girl       | A pixel anime girl                                      |
@@ -140,7 +140,7 @@ Windows and Linux uses [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvid
    On Windows, run these in **Git Bash** (it comes with [Git for Windows](https://git-scm.com/download/win)), not PowerShell or
    Command Prompt: `build.sh` is a Bash script, and Windows PowerShell 5 doesn't accept `&&`.
 
-2. Open the app, follow the setup guide, pick your Roamie, and hold ⌃⌥ (Ctrl+Alt on Windows and Linux) to say hi.
+2. Open the app, follow the setup guide, pick your buddy, and hold ⌃⌥ (Ctrl+Alt on Windows and Linux) to say hi.
 
 <sub>The first time you sign in with Claude, Base-1 downloads Claude Code (about 140 MB). On Windows and Linux, the voice model (about 670 MB) downloads once at setup.</sub>
 
@@ -201,7 +201,7 @@ over your network, so use `https://` or a network you trust. A server's key is s
 Base-1 on Linux is a beta: it runs on GNOME, KDE Plasma and other desktops, on Wayland or X11, but it's been tested
 far less than on Windows. Bug reports with your distro, desktop and session (`echo $XDG_SESSION_TYPE`) help.
 
-**What works:** the Roamie on screen, the panel, typed and spoken questions (speech runs on your computer), spoken
+**What works:** the buddy on screen, the panel, typed and spoken questions (speech runs on your computer), spoken
 replies, memory and reminders, whole-screen screenshots and pointing at things on them, cards and diagrams, files and
 commands, Open at Login, and in-app updates for the AppImage (a `.deb` or `.rpm` copy opens the download page instead).
 With the bundled hands helper on Hyprland, it also reads windows, clicks and types in other apps, and asks about an area.
@@ -218,7 +218,7 @@ The helper needs Hyprland, AT-SPI, `ydotool`, `wtype`, `wl-clipboard`, ImageMagi
   | Command            | What it does                                        |
   | ------------------ | --------------------------------------------------- |
   | `roamies --talk`   | Start listening; press again (or pause) to send     |
-  | `roamies --summon` | Show or hide the Roamie                             |
+  | `roamies --summon` | Show or hide the buddy                             |
   | `roamies --ask`    | Ask by typing                                       |
   | `roamies --list`   | Show your list                                      |
   | `roamies --panel`  | Open the panel                                      |
@@ -242,7 +242,7 @@ On X11 sessions the shortcuts work as on Windows (hold Ctrl+Alt to talk, Ctrl+Al
   (`libsecret-tools` on Debian and Ubuntu, `libsecret` on Fedora and Arch) and make sure a keyring (GNOME Keyring,
   KWallet or KeePassXC) is running.
 - **It can't hear you:** check the input device picked in your sound settings; Base-1 uses the default microphone.
-- **With fractional scaling** the Roamie may look a little soft, and pointing a little off.
+- **With fractional scaling** the buddy may look a little soft, and pointing a little off.
 
 ## Privacy
 
@@ -276,7 +276,7 @@ about the screen, go to the AI provider you pick. [PRIVACY.md](PRIVACY.md) lists
 
 ## Build with the framework
 
-Every Roamie's brain is a [gg-framework](https://github.com/KenKaiii/gg-framework) agent running in a Node
+Every buddy's brain is a [gg-framework](https://github.com/KenKaiii/gg-framework) agent running in a Node
 sidecar. Want to build your own? Install just what you need.
 
 - [**@kenkaiiii/gg-ai**](https://github.com/KenKaiii/gg-framework/blob/main/packages/gg-ai/README.md): Connect to AI providers and stream responses.
