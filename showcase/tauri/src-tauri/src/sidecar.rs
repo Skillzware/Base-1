@@ -21,8 +21,44 @@ fn find_node() -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
+// Tauri resolves resource_dir from the canonicalized executable path, and on Windows canonicalize
+// answers with a verbatim `\\?\C:\…` path. Node's module loader can't read one: splitRoot takes the
+// root of `\\?\C:\…` to be `C:`, lstat('C:') then fails with EISDIR, and the sidecar dies before it
+// runs a single line (Node ≤ v24.21 — the 32-bit build is stuck on v22, the last with a win-x86
+// release; the 64-bit v24.22.2 happens to tolerate it, which is why only the i686 leg ever showed it).
+#[cfg(windows)]
+fn plain_path(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy().into_owned();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p
+    }
+}
+
+#[cfg(not(windows))]
+fn plain_path(p: PathBuf) -> PathBuf {
+    p
+}
+
+#[cfg(all(test, windows))]
+mod plain_path_tests {
+    use super::plain_path;
+    use std::path::PathBuf;
+
+    // The verbatim prefix is what breaks Node's main-entry resolution; a normal path must stay untouched.
+    #[test]
+    fn the_verbatim_prefix_node_cannot_read_is_stripped() {
+        assert_eq!(plain_path(PathBuf::from(r"\\?\C:\Apps\Base-1\sidecar\sidekick.mjs")), PathBuf::from(r"C:\Apps\Base-1\sidecar\sidekick.mjs"));
+        assert_eq!(plain_path(PathBuf::from(r"\\?\UNC\server\share\sidekick.mjs")), PathBuf::from(r"\\server\share\sidekick.mjs"));
+        assert_eq!(plain_path(PathBuf::from(r"C:\Apps\Base-1\sidecar\sidekick.mjs")), PathBuf::from(r"C:\Apps\Base-1\sidecar\sidekick.mjs"));
+    }
+}
+
 fn sidecar_script(app: &AppHandle) -> Option<PathBuf> {
-    let bundled = app.path().resource_dir().map(|d| d.join("sidecar").join("sidekick.mjs"));
+    let bundled = app.path().resource_dir().map(|d| plain_path(d.join("sidecar").join("sidekick.mjs")));
     match bundled {
         Ok(p) if p.is_file() => Some(p),
         #[cfg(debug_assertions)]
