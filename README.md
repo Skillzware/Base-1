@@ -300,10 +300,8 @@ to get started, read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request, a
 
 ## Credits
 
-- **UI font:** [Sterion](https://lettercornerstudio.com) by Lettercorner Studio, licensed under
-  [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) — free to use and share with attribution,
-  **non-commercial only**. Base-1 itself is free; if you fork it for a commercial product, replace Sterion
-  or buy a license from Lettercorner Studio first.
+- **UI font:** [Jupiter](https://fonts2u.com/jupiter-normal.font) ("Jupiter Normal"), the app's futuristic
+  display face, distributed by [Fonts2u](https://fonts2u.com) under the **GNU GPL** and shipped unmodified.
 - **Other fonts:** [Doto](https://github.com/oliverlalan/Doto), [Martian Mono](https://github.com/evilmartians/mono)
   (code blocks) and [Readex Pro](https://github.com/ThomasJockin/readexpro) (Arabic), all under the
   [SIL Open Font License 1.1](https://openfontlicense.org).

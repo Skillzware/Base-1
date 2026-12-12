@@ -19,7 +19,9 @@ for (const [file, url] of [['desktop.html', 'onboarding/fonts/readex-pro-arabic.
   assert.ok(!/U\+0020/.test(letters), `${file}: the letters face leaves the space to Martian Mono`);
   assert.ok(/U\+0020/.test(rtl) && /U\+0600-06FF/.test(rtl), `${file}: the right-to-left face also takes the space`);
 }
-assert.match(read('onboarding/onboarding.css'), /--mono:\s*(?:"Sterion",\s*)?"Martian Mono",\s*"Roamies Arabic"/, 'the panel stack has the Arabic letters after Martian Mono');
+assert.match(read('onboarding/onboarding.css'), /--mono:\s*(?:"Jupiter",\s*)?"Martian Mono",\s*"Roamies Arabic"/, 'the panel stack has the Arabic letters after Martian Mono');
+assert.ok(fs.statSync(new URL('onboarding/fonts/jupiter.ttf', root)).size > 10_000, 'the UI display font file is bundled');
+assert.match(read('onboarding/onboarding.css'), /@font-face\s*\{[^}]*font-family:\s*"Jupiter"/, 'and declared in the page CSS');
 
 // Where the overlay draws or lays out text, Arabic gets the font: canvas stacks and the card / capsule / ask bar rules.
 const js = (f) => read(`roamies/${f}`);

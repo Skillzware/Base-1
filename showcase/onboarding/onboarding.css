@@ -1,18 +1,11 @@
-/* Setup guide. Same LED-panel world as the Sidekick and the installer: Sterion (futuristic display face,
-   CC BY-NC — licence in fonts/) for everything, dot-matrix Doto kept behind it as fallback, and every tile,
+/* Setup guide. Same LED-panel world as the Sidekick and the installer: Jupiter (futuristic display face,
+   GNU/GPL via Fonts2u — note in fonts/) for everything, dot-matrix Doto kept behind it as fallback, and every tile,
    button, key and field drawn as a pixel frame with stepped corners. */
 @font-face {
-  font-family: "Sterion";
-  src: url("fonts/Sterion.woff") format("woff");
+  font-family: "Jupiter";
+  src: url("fonts/jupiter.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Sterion";
-  src: url("fonts/Sterion - Italic.woff") format("woff");
-  font-weight: 400;
-  font-style: italic;
   font-display: swap;
 }
 @font-face {
@@ -61,8 +54,8 @@
   --line-hot: #4fbfa9;
   --danger: #ffb4a8;
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --display: "Sterion", "Doto", ui-monospace, monospace;
-  --mono: "Sterion", "Martian Mono", "Roamies Arabic", ui-monospace, "SF Mono", Menlo, monospace;
+  --display: "Jupiter", "Doto", ui-monospace, monospace;
+  --mono: "Jupiter", "Martian Mono", "Roamies Arabic", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

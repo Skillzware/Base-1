@@ -5,12 +5,11 @@
    their top edge and every control (fields, selects, choices, chips) is a capsule. Same class names and the
    same --bc/--fill/--bw/--i/--p/--t/--n plumbing as the setup guide, so panel.js builds don't change.
    One accent fill per view: the header's update button when there is one, otherwise Ask. */
-/* Sterion (Lettercorner Studio, CC BY-NC 4.0 — licence in onboarding/fonts/Sterion-LICENSE.txt): the
+/* Jupiter (GNU/GPL via Fonts2u — note in onboarding/fonts/Jupiter-LICENSE.txt): the
    app's futuristic display face, first in every stack; the old faces stay behind it as fallback. */
-@font-face { font-family: "Sterion"; src: url("../onboarding/fonts/Sterion.woff") format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Sterion"; src: url("../onboarding/fonts/Sterion - Italic.woff") format("woff"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Jupiter"; src: url("../onboarding/fonts/jupiter.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
 :root {
-  --sans: "Sterion", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+  --sans: "Jupiter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
     Inter, Roboto, "Helvetica Neue", system-ui, sans-serif;
   --gut: 18px;      /* the one inline gutter: header, pages and note */
   --step: 12px;     /* gap inside a group */
