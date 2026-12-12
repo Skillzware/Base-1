@@ -7,7 +7,7 @@
   /* Bubble and research-card text (the setup guide's body font). */
   @font-face { font-family: "Martian Mono"; src: url("onboarding/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
   /* Jupiter: the app's futuristic display face (GNU/GPL via Fonts2u — note in onboarding/fonts/). */
-  @font-face { font-family: "Jupiter"; src: url("onboarding/fonts/jupiter.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Jupiter"; src: url("onboarding/fonts/jupiter.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; /* caps at 0.42em vs Sterion's 0.70em — size-adjust restores the old optical size. */ size-adjust: 167%; }
   /* Arabic (Readex Pro): the letters of an Arabic reply, which Martian Mono has none of. */
   @font-face {
     font-family: "Roamies Arabic";

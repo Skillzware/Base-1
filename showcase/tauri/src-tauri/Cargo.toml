@@ -1,6 +1,6 @@
 [package]
 name = "base"
-version = "0.1.62"
+version = "1.0.0"
 edition = "2021"
 # src/bin holds the Linux overlay host too; the Tauri CLI needs to know which binary is the app.
 default-run = "base"

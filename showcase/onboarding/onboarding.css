@@ -7,6 +7,9 @@
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+  /* Jupiter draws its caps at 0.42em (the old face drew 0.70em); size-adjust restores the
+     old optical size — glyphs render 167% larger while every font-size and layout stays put. */
+  size-adjust: 167%;
 }
 @font-face {
   font-family: "Doto";
