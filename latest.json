@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "notes": "Base-1 1.0.0",
+  "pub_date": "2026-12-12T23:53:37.512Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTbGkrZytYL0tIajAyRThSeSs3T2t4ZGUxMHBPazlQbnM3WkN0Y1BqQytUeUNUNm5mSjI4cTZnMWRsalpKTEZTZ2o0THU4dkpIaktjdTQ3aVV6ZlNHblhGa2VyUGl4d3c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTE5MzQxCWZpbGU6QmFzZS0xXzEuMC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMApBWFd5RGJoanQ4WDliSjkzdlY4L2ZnV1RRbXNMbitLdnlkUFhQQUREdVQ5ZUlpME1zeE1Jdk9xZmk5ZGxDTjFHUnNqSVBYYWJreWpGajBJeGRRYy9DUT09Cg==",
+      "url": "https://api.github.com/repos/Skillzware/Base-1/releases/assets/872259556"
+    },
+    "windows-x86": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTbGkrZytYL0tIankyaEJ2VXRmbysrR3BkeVVkVkpLbU9qOTQ5WWlSR0Q5U09UTnYvdmFZVmZnWldNQnlDMUluTVFsVFU4MGRPQlphM1lEZldhazRKTk9oajJuUEE2dmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTE5NTg2CWZpbGU6QmFzZS0xXzEuMC4wX3g4Ni1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMAp5NS9qUSsyZ2YyMmtjbTllQmtlbk91eXUvcDJvcVVFNnNQbnhUTUdqSXVreEhLU0RNZnBFYjZYT2doSkxnWTcyNGgxVUY5cW1MeHNtbmlFZFA4THpDdz09Cg==",
+      "url": "https://api.github.com/repos/Skillzware/Base-1/releases/assets/872269965"
+    }
+  }
+}
