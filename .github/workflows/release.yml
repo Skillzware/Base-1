@@ -1,0 +1,328 @@
+# Release: tag a version (e.g. `git tag v0.1.0 && git push origin v0.1.0`) or run it by hand.
+# Builds the signed Windows installers — 64-bit (x86_64) and 32-bit (i686) — and attaches them to a draft
+# GitHub release for you to review and publish, plus macOS (.dmg/.app) and Linux (.AppImage/.deb/.rpm) builds
+# uploaded as workflow artifacts (the README's Download table points there; they don't join the release, since
+# the in-app updater only serves Windows). CI (ci.yml) builds and tests on Linux, macOS and Windows for
+# every push and pull request, without signing. The 32-bit leg is allowed to fail: the release goes out for
+# 64-bit either way, just without the x86 installer (the manifest then leaves windows-x86 out of latest.json).
+# Each Windows build also uploads a signed update bundle; the manifest job writes latest.json, the feed the
+# in-app updater reads from the newest published release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          # 32-bit Windows gets its own Node (v22, the last with a win-x86 build) and ONNX Runtime (1.22.1,
+          # the last with win-x86); fetch-node.sh and fetch-onnxruntime.sh pick them per target triple.
+          - os: windows-latest
+            target: i686-pc-windows-msvc
+            bundles: nsis
+            optional: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install sidecar dependencies
+        working-directory: showcase/tauri/sidecar
+        run: npm ci
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm test
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+          key: ${{ matrix.target }}
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # The Windows installer needs NSIS, which the bundler downloads from GitHub release links; those can time out
+      # (504) for hours while the API still works. Fetch the same files through the API into the bundler's tools folder
+      # (it skips its own download when they're there, hash-checked). If this fails, the bundler still tries itself.
+      # Versions and hashes are tauri-bundler 2.10's (src/bundle/windows/nsis/mod.rs).
+      - name: Prefetch NSIS for the Windows installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'tauri'; $tmp = Join-Path $env:RUNNER_TEMP 'nsis'
+          New-Item -ItemType Directory -Force $dir, $tmp | Out-Null
+          try {
+            gh release download nsis-3.13 -R tauri-apps/binary-releases -p nsis-3.13.zip -D $tmp --clobber
+            if ($LASTEXITCODE) { throw 'NSIS download failed' }
+            gh release download nsis_tauri_utils-v0.5.3 -R tauri-apps/nsis-tauri-utils -p nsis_tauri_utils.dll -D $tmp --clobber
+            if ($LASTEXITCODE) { throw 'nsis_tauri_utils download failed' }
+            if ((Get-FileHash (Join-Path $tmp 'nsis-3.13.zip') -Algorithm SHA1).Hash -ne 'DB14F8AF2EA346B786C6AE19343F61AAF5E09B8E') { throw 'NSIS hash mismatch' }
+            if ((Get-FileHash (Join-Path $tmp 'nsis_tauri_utils.dll') -Algorithm SHA1).Hash -ne '75197FEE3C6A814FE035788D1C34EAD39349B860') { throw 'nsis_tauri_utils hash mismatch' }
+            Remove-Item -Recurse -Force (Join-Path $dir 'NSIS'), (Join-Path $dir 'nsis-3.13') -ErrorAction SilentlyContinue
+            Expand-Archive (Join-Path $tmp 'nsis-3.13.zip') -DestinationPath $dir
+            Rename-Item (Join-Path $dir 'nsis-3.13') 'NSIS'
+            $add = Join-Path $dir 'NSIS/Plugins/x86-unicode/additional'
+            New-Item -ItemType Directory -Force $add | Out-Null
+            Copy-Item (Join-Path $tmp 'nsis_tauri_utils.dll') $add
+            Write-Host "NSIS ready in $dir"
+          } catch { Write-Host "Couldn't prefetch NSIS ($_); the bundler will download it itself." }
+
+      # build.sh copies the web files, bundles the sidecar, fetches the Node runtime and ONNX Runtime for the
+      # target, builds the voice and hands helpers, then runs `cargo tauri build`.
+      - name: Build and sign
+        env:
+          TAURI_BUNDLES: ${{ matrix.bundles }}
+          # Signs the update bundles (minisign); the public half is plugins.updater.pubkey in tauri.conf.json.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./build.sh release --target ${{ matrix.target }}
+
+      # CI only runs the debug build; this installs the real installer the way users do (silently, per user) and checks
+      # every part landed, the helpers start from where they were installed, and the app starts its sidecar.
+      - name: Smoke test the Windows installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw 'No installer was built' }
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "The installer failed (exit code $($p.ExitCode))" }
+          $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Base-1'), (Join-Path $env:LOCALAPPDATA 'Base 1'), (Join-Path $env:ProgramFiles 'Base-1') -Filter base.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'base.exe is not where the installer puts it' }
+          $dir = $app.DirectoryName
+          "Installed in $dir"
+          $missing = @('roamies-node.exe', 'roamies-voice.exe', 'roamies-hands.exe', 'sidecar/sidekick.mjs', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'onnxruntime.dll') | Where-Object { -not (Test-Path (Join-Path $dir $_)) }
+          if ($missing) { throw "The installed app is missing: $($missing -join ', ')" }
+          & (Join-Path $dir 'roamies-hands.exe') --self-test
+          if ($LASTEXITCODE) { throw "The installed hands helper failed its self-test ($LASTEXITCODE)" }
+          $ort = & (Join-Path $dir 'roamies-voice.exe') --test-ort
+          if ($LASTEXITCODE) { throw "The installed voice helper couldn't run ONNX Runtime: $ort" }
+          $perms = & (Join-Path $dir 'roamies-voice.exe') --perms
+          if (-not ($perms -match '"type":"perms"')) { throw "The installed voice helper didn't start: $perms" }
+          # Voice off so the first run doesn't download the voice model.
+          $data = Join-Path $env:RUNNER_TEMP 'base-installed'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'sidekick.json') '{"onboarded":true,"setupVersion":2,"voice":false}'
+          $env:ROAMIES_DATA_DIR = $data
+          $run = Start-Process -FilePath $app.FullName -PassThru
+          $logs = Join-Path $data 'Roamies/Data/logs' # the old-layout sidekick.json above moves in there first
+          $started = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            if ($run.HasExited) { break }
+            if (Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Select-String -Pattern ' start ' -Quiet) { $started = $true; break }
+          }
+          $alive = -not $run.HasExited
+          # taskkill can answer "The operation attempted is not supported" for parts of the tree the runner
+          # won't let us touch; the job object reaps the rest at job end, so a failed kill must not fail a
+          # test that already passed (pwsh exits the step with the last native command's code).
+          if ($alive) { taskkill /PID $run.Id /T /F | Out-Null; $global:LASTEXITCODE = 0 }
+          if (-not ($started -and $alive)) {
+            Get-Content (Join-Path $env:USERPROFILE 'Roamies/Data/logs/sidekick.log') -ErrorAction SilentlyContinue | Select-Object -Last 40
+            throw "The installed Base-1 didn't start its sidecar (started: $started, still running: $alive)"
+          }
+          "The installed Base-1 started its sidecar (pid $($run.Id))"
+
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          [[ "$TAG" == v* ]] || TAG="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "Base-1 $TAG" --generate-notes || true
+          shopt -s nullglob
+          B=src-tauri/target/${{ matrix.target }}/release/bundle
+          files=($B/nsis/*-setup.exe)
+          [ ${#files[@]} -gt 0 ] || { echo "No installer was built"; exit 1; }
+          # The update bundle: the installer itself, signature beside it (Tauri's raw-installer updater flow).
+          sigs=($B/nsis/*-setup.exe.sig)
+          [ ${#sigs[@]} -gt 0 ] || { echo "::error::No signed update installer was built"; exit 1; }
+          files+=("${sigs[@]}")
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+  # macOS and Linux builds as workflow artifacts (the README's Download table points here). Same steps as CI's
+  # proven per-OS setup, but a release build through build.sh, signed with the updater key so the bundles carry
+  # signatures like the Windows ones. They are not attached to the release: the in-app updater only serves
+  # Windows installers.
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install sidecar dependencies
+        working-directory: showcase/tauri/sidecar
+        run: npm ci
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm test
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+          key: macos
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # build.sh copies the web files, bundles the sidecar, fetches the Node runtime, builds the Swift helpers
+      # (via build.rs), then runs `cargo tauri build` (release, targets "all" → .app and .dmg).
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./build.sh release
+
+      - name: Upload the macOS bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: Base-1-${{ github.ref_name }}-macos
+          path: |
+            showcase/tauri/src-tauri/target/release/bundle/dmg/*.dmg
+            showcase/tauri/src-tauri/target/release/bundle/macos/*.app
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: showcase/tauri
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: showcase/tauri/sidecar/package-lock.json
+
+      - name: Install sidecar dependencies
+        working-directory: showcase/tauri/sidecar
+        run: npm ci
+
+      - name: Test sidecar
+        working-directory: showcase/tauri/sidecar
+        run: npm test
+
+      # Tauri's Linux build dependencies (v2.tauri.app/start/prerequisites, Debian list) — the same ones CI uses.
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-layer-shell-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev xvfb dbus-x11 xdotool
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            showcase/tauri/src-tauri -> target
+            showcase/tauri/src-tauri/voice-win -> target
+            showcase/tauri/src-tauri/hands-win -> target
+          key: linux
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # build.sh copies the web files, bundles the sidecar, fetches the Node runtime and ONNX Runtime, builds
+      # the voice helper, then runs `cargo tauri build` (release, targets "all" → AppImage, deb and rpm).
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./build.sh release
+
+      - name: Upload the Linux bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: Base-1-${{ github.ref_name }}-linux
+          path: |
+            showcase/tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+            showcase/tauri/src-tauri/target/release/bundle/deb/*.deb
+            showcase/tauri/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+
+  manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write latest.json for the in-app updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./showcase/tauri/src-tauri/tauri.conf.json').version")
+          TAG="${GITHUB_REF_NAME}"; [[ "$TAG" == v* ]] || TAG="v$VER"
+          mkdir -p sigs && gh release download "$TAG" -p '*.sig' -D sigs
+          # Download links go through the API (the updater asks for the file itself): GitHub's public release links
+          # (github.com/…/releases/download/…) have timed out (504) for hours while the API kept working.
+          gh release view "$TAG" --json assets > assets.json
+          VER="$VER" node -e '
+            const fs = require("fs"), { VER } = process.env;
+            const sig = (f) => fs.readFileSync("sigs/" + f, "utf8").trim();
+            const api = Object.fromEntries(JSON.parse(fs.readFileSync("assets.json", "utf8")).assets.map((a) => [a.name, a.apiUrl]));
+            const link = (f) => { if (!api[f]) throw new Error(`${f} is not on the release`); return api[f]; };
+            // 64-bit is mandatory: without it there is no feed and no update.
+            const platforms = { "windows-x86_64": `Base-1_${VER}_x64-setup.exe` };
+            // The 32-bit leg may have failed (continue-on-error): its installer joins the feed only when it shipped.
+            const x86 = `Base-1_${VER}_x86-setup.exe`;
+            if (api[x86] && fs.existsSync("sigs/" + x86 + ".sig")) platforms["windows-x86"] = x86;
+            else console.log("No 32-bit installer on this release: latest.json leaves windows-x86 out.");
+            const out = { version: VER, notes: `Base-1 ${VER}`, pub_date: new Date().toISOString(), platforms: {} };
+            for (const [k, f] of Object.entries(platforms)) out.platforms[k] = { signature: sig(f + ".sig"), url: link(f) };
+            fs.writeFileSync("latest.json", JSON.stringify(out, null, 2));
+          '
+          cat latest.json
+          gh release upload "$TAG" latest.json --clobber

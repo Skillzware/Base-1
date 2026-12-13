@@ -1,0 +1,7 @@
+Jupiter ("Jupiter Normal") - the app's display face
+Source: https://fonts2u.com/jupiter-normal.font (downloaded 2026-12-11)
+Licence: GNU/GPL, as labelled by Fonts2u. The download ships no licence
+text and the font's name table carries no copyright or licence record;
+the only identification inside the file is "Jupiter", version 001.003
+(unique id: 1.003;pyrs;Jupiter), 98 glyphs, Basic Latin.
+jupiter.ttf is shipped unmodified.
