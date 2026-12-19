@@ -328,7 +328,16 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       let ev;
       try { ev = JSON.parse(line.slice(1)); } catch { return; }
       if (ev.ev === 'borrow') ui({ kind: 'hands', borrow: true });
-      else if (ev.ev === 'step' && Array.isArray(ev.bounds) && ev.bounds.length === 4 && ev.bounds.every(Number.isFinite)) ui({ kind: 'hands', step: { bounds: ev.bounds, ...(ev.do === 'hover' ? { hover: true } : {}) } });
+      else if (ev.ev === 'step' && Array.isArray(ev.bounds) && ev.bounds.length === 4 && ev.bounds.every(Number.isFinite)) {
+        // What the step is, so the overlay's agent cursor can ripple, tick or show typing — never what is typed.
+        const step = { bounds: ev.bounds, do: String(ev.do ?? '') };
+        if (ev.do === 'hover') step.hover = true;
+        if (ev.do === 'scroll') {
+          const d = String(ev.label ?? '').trim().split(/\s+/)[0];
+          if (/^(up|down|left|right)$/.test(d)) step.dir = d;
+        }
+        ui({ kind: 'hands', step });
+      }
     } : undefined;
     let r;
     try { r = await runHands(args, { timeout: 120_000, onLine }); } finally { if (acting) ui({ kind: 'hands', on: false }); }

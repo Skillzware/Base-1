@@ -11,6 +11,8 @@
   if (Roamie.ink) { Roamie.ink.send = send; Roamie.ink.invoke = (cmd, args) => invoke(cmd, args).catch(() => {}); }
   // The agents' corner (agent-home.js): Stop, Allow, file tiles and Open folder go to the sidecar.
   if (Roamie.agentHome) Roamie.agentHome.send = send;
+  // The agent cursor's Stop pill (agent-cursor.js) talks straight to the sidecar's stop path.
+  if (Roamie.agentCursor) Roamie.agentCursor.send = send;
   window.__roamieClick = (x, y) => Roamie.ink?.click(x, y);
 
   window.__roamieSafe = (s) => Roamie.setSafe?.(s);
@@ -38,12 +40,13 @@
     Roamie.ink?.ptr(x, y);
     Roamie.askBar?.ptr(x, y);
     const h = Roamie.ptr(x, y, t);
-    setHot(h && !handsBusy && !Roamie.game);
+    // While Base-1 controls another app every click goes through — except onto its own Stop pill.
+    setHot(!Roamie.game && ((h && !handsBusy) || !!Roamie.agentCursor?.hit?.(x, y)));
   };
   // The shell only sends the cursor when it moves, but what's under a resting cursor can change (an Allow button
   // grows into place there while a reply is spoken): look again a few times a second, or a click on it goes to the
   // app below until the mouse moves. Linux sends its click areas on a timer of its own (below).
-  if (!LINUX) setInterval(() => { if (cursor && window.Roamie?.ptr) setHot(Roamie.ptr(cursor[0], cursor[1]) && !handsBusy && !Roamie.game); }, 120);
+  if (!LINUX) setInterval(() => { if (cursor && window.Roamie?.ptr) setHot(!Roamie.game && ((Roamie.ptr(cursor[0], cursor[1]) && !handsBusy) || !!Roamie.agentCursor?.hit?.(cursor[0], cursor[1]))); }, 120);
   // macOS: a fullscreen game is in front (fullscreen.rs). It holds the cursor, so every click is its own and the
   // Sidekick stops following the cursor (agent.js).
   window.__roamieGame = (on) => { if (!window.Roamie) return; Roamie.game = !!on; if (on) setHot(false); };
@@ -55,27 +58,24 @@
     let sent = '', sentAt = 0;
     setInterval(() => {
       if (!window.Roamie?.hitTest) return;
-      // Acting in another app: let every click through (the pet can sit where the click lands).
-      if (handsBusy) {
-        if (sent !== '') {
-          sent = ''; sentAt = performance.now();
-          invoke('set_hit_rects', { rects: [] }).catch(() => { sent = null; });
-        }
-        return;
-      }
       const rects = [];
       const grown = (r) => rects.push(Math.floor(r[0]) - 8, Math.floor(r[1]) - 8, Math.ceil(r[2]) + 16, Math.ceil(r[3]) + 16);
-      for (const r of Roamie.inkRects?.() ?? []) grown(r);
-      const card = Roamie.panelRect?.();
-      if (card) grown(card);
-      const bar = Roamie.askBarRect?.();
-      if (bar) grown(bar);
-      for (const r of Roamie.homeRects?.() ?? []) grown(r);
-      const capsule = Roamie.notchTakes?.() ? Roamie.notchRect?.() : null;
-      if (capsule) grown(capsule);
-      // Sampled a little past the canvas: hit areas can reach beyond what's drawn.
-      const box = Roamie.hitBox();
-      if (box) rects.push(...Roamie.hitRects(Roamie.hitTest, [box[0] - 48, box[1] - 48, box[2] + 96, box[3] + 96]));
+      // The agent cursor's Stop pill takes clicks even while every other click passes through (below).
+      for (const r of Roamie.agentCursor?.rects?.() ?? []) grown(r);
+      // Acting in another app: let every click through (the pet can sit where the click lands).
+      if (!handsBusy) {
+        for (const r of Roamie.inkRects?.() ?? []) grown(r);
+        const card = Roamie.panelRect?.();
+        if (card) grown(card);
+        const bar = Roamie.askBarRect?.();
+        if (bar) grown(bar);
+        for (const r of Roamie.homeRects?.() ?? []) grown(r);
+        const capsule = Roamie.notchTakes?.() ? Roamie.notchRect?.() : null;
+        if (capsule) grown(capsule);
+        // Sampled a little past the canvas: hit areas can reach beyond what's drawn.
+        const box = Roamie.hitBox();
+        if (box) rects.push(...Roamie.hitRects(Roamie.hitTest, [box[0] - 48, box[1] - 48, box[2] + 96, box[3] + 96]));
+      }
       const key = rects.join(','), now = performance.now();
       // Sent when it changes, and again every couple of seconds in case the window's shape was reset under it.
       if (key === sent && now - sentAt < 2000) return;
@@ -346,6 +346,7 @@
         for (const j of [current, ...jobs]) if (j && j.result === undefined) { j.result = false; j.h?.done(true); }
         // Nor is it still working in another app, even if that work's end was missed.
         a.hand?.end();
+        Roamie.agentCursor?.end();
         responding = true;
         a.working?.(true);
         Roamie.voiceOut?.warm?.();
@@ -631,14 +632,23 @@
     }
     if (m.kind === 'hands') {
       // on/off: it is acting in another app. In between: where each step lands (global screen points) and when a
-      // step takes the real cursor; the Sidekick hops there in its cursor form instead of chasing the cursor.
+      // step takes the real cursor; the Sidekick hops there in its cursor form instead of chasing the cursor, and
+      // the agent cursor (agent-cursor.js) glides its own periwinkle arrow there with the Stop pill.
       const hand = getAgent().hand;
+      const ac = Roamie.agentCursor;
       if (m.step) {
         const [x, y, w, h] = m.step.bounds, o = Roamie.origin ?? { x: 0, y: 0 }, px = x + w / 2 - o.x, py = y + h / 2 - o.y;
         // A spot on another display isn't this overlay's to show.
-        if (px >= 0 && py >= 0 && px <= innerWidth && py <= innerHeight) { hand?.begin(); hand?.at(px, py, { tap: !m.step.hover }); }
+        if (px >= 0 && py >= 0 && px <= innerWidth && py <= innerHeight) {
+          hand?.begin(); hand?.at(px, py, { tap: !m.step.hover });
+          ac?.at(px, py, m.step.do, { hover: m.step.hover, dir: m.step.dir });
+        }
       } else if (m.borrow) hand?.begin();
-      else { handsBusy = !!m.on; if (handsBusy) setHot(false); else hand?.end(); }
+      else {
+        handsBusy = !!m.on;
+        if (handsBusy) { setHot(false); ac?.begin(cursor); }
+        else { hand?.end(); ac?.end(); }
+      }
       return;
     }
     // Launch (and the relaunch after an update): the capsule says hi when it's on, else the Roamie waves by the cursor.
