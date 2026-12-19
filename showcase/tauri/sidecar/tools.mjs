@@ -309,11 +309,14 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const fresh = await hands('ui', spec, 'controls');
     const problem = readProblem(lastRead, fresh.window.id, turn);
     if (problem) throw new Error(problem);
-    return (id) => {
+    const find = (id) => {
       const c = rematch(lastRead.controls[id - 1], fresh.controls, id);
       if (!c) throw new Error(STALE_ID);
       return c;
     };
+    // What each id meant here: act_in_app re-finds its steps' ids against a later read when one goes stale mid-batch.
+    find.list = fresh.controls;
+    return find;
   }
   async function hands(...args) {
     if (!CAN_RUN) throw new Error('This needs the Roamies app.');
@@ -366,7 +369,8 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const texts = Array.isArray(res.texts) ? res.texts : res.texts ? [String(res.texts)] : [];
     const elsewhere = Array.isArray(res.elsewhere) ? res.elsewhere : res.elsewhere ? [String(res.elsewhere)] : [];
     const appName = win.app ?? t;
-    lastRead = { win: win.id, app: appName, controls, turn };
+    // texts too: act_in_app compares this with what's there after acting, to say when nothing changed.
+    lastRead = { win: win.id, app: appName, controls, texts, turn };
     const others = (all?.windows ?? []).filter((w) => w.app === appName && w.id !== win.id).length;
     const head = `${appName}${win.title ? ` — ${win.title}` : ''}${others ? ` (front window; ${appName} has ${others} more, which draw with text also searches)` : ''}`;
     if (!controls.length && !texts.length) return `${head}\n${res.note || 'No accessibility tree was available and no text was read from it (OCR found nothing). Use take_screenshot and click_at, or click_text with the visible words.'}`;
@@ -979,10 +983,33 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
           const winId = t.startsWith('window:') ? t.slice(7) : '';
           const plan = { steps: mapped, ...(t === 'front' ? {} : t.startsWith('window:') ? { window: /^\d+$/.test(winId) ? Number(winId) : winId } : { app: t }) };
           const act = () => hands('act', JSON.stringify(plan));
-          let res;
+          let res, tried = false;
           try {
             try { res = await act(); }
             catch (err) {
+              // The page re-rendered mid-batch and an id moved ("Step N: no control with id …"): re-read once, re-find
+              // the ids of the steps that haven't run, and run only those — what already ran is never repeated. If the
+              // id can't be found again, the second act fails the same way and that error stands.
+              const stale = !tried && /Step (\d+): no control with id/.exec(String(err?.message ?? err));
+              if (stale) {
+                tried = true;
+                const from = Math.max(0, Number(stale[1]) - 1); // the step that failed (1-based in the message)
+                const fresh = await hands('ui', spec, 'controls').catch(() => null);
+                const list = Array.isArray(fresh?.controls) ? fresh.controls : null;
+                if (list) {
+                  const again = mapped.slice(from).map((s, k) => {
+                    if (s.id == null) return s;
+                    // Ids up to the first click point into the list read just then (live.list); the rest are the
+                    // read_window list, which is what the model saw.
+                    const src = live && from + k < upTo ? live.list : lastRead?.controls;
+                    const c = rematch(src?.[s.id - 1] ?? null, list, s.id);
+                    return c ? { ...s, id: c.id } : s;
+                  });
+                  mapped.splice(from, mapped.length - from, ...again);
+                  res = await act();
+                  return finish(res);
+                }
+              }
               // The app isn't open yet: open it (the same check as the open tool) and go on, instead of a round trip.
               if (plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, hands)) { res = await act(); return finish(res); }
               // The window read earlier closed (a date picker or popup): use the app's front window instead.
@@ -1002,8 +1029,15 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
             const done = Array.isArray(res.done) ? res.done : [];
             const controls = Array.isArray(res.controls) ? res.controls : [];
             if (!controls.length) return `In ${appName}: ${done.join(', ') || 'done'}.`;
-            lastRead = { win: win.id, app: appName, controls, turn };
-            return `In ${appName}: ${done.join(', ') || 'done'}.\nNow showing: ${win.title || appName}\n${controlList(controls, res.texts)}`;
+            // Verify after acting: the same window, read the same way before and after (read_window stores its texts
+            // too). The helper only hands back controls when a step that changes things ran, so identical controls and
+            // text mean the steps landed on a screen that never moved — a dead button, a dialog that never opened.
+            const sameWin = lastRead?.turn === turn && lastRead?.win != null && String(lastRead.win) === String(win.id);
+            const sig = (cs, ts) => `${(Array.isArray(cs) ? cs : []).map((c) => `${c.role}|${c.label ?? ''}|${c.value ?? ''}`).join('\n')}\n~\n${(Array.isArray(ts) ? ts : typeof ts === 'string' ? [ts] : []).join('\n')}`;
+            const still = sameWin && mapped.some((s) => s.do !== 'wait') && sig(lastRead.controls, lastRead.texts) === sig(controls, res.texts);
+            lastRead = { win: win.id, app: appName, controls, texts: res.texts, turn };
+            return `In ${appName}: ${done.join(', ') || 'done'}.\nNow showing: ${win.title || appName}\n${controlList(controls, res.texts)}`
+              + (still ? '\nHeads up: nothing on screen changed after those steps — if you expected a change, take a screenshot or read_window before going on.' : '');
           }
         },
       },

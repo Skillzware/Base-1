@@ -27,6 +27,34 @@ if (a[0] === 'find-text') o = { ok: true, matches: [{ text: a[2], match: 'exact'
 if (a[0] === 'ui') o = { ok: true, window: win, controls: [], texts: [], note: 'Nothing to list.' };
 if (a[0] === 'front') { if (win.slowFront) { const t = Date.now(); while (Date.now() - t < 2000); } o = { ok: true, app: win.app, title: win.title, ...(win.url ? { url: win.url } : {}) }; }
 if (a[0] === 'capture') { fs.writeFileSync(a[1], 'x'); o = { ok: true, file: a[1], window: win, pixels: [800, 600] }; }
+// StaleTest (window 77): a dialog of [Cancel, Save] whose flip-file moves Save to id 1 and the text to "Draft saved"
+// — the re-render that makes an old id go stale, or the change an act can bring about (a fill: it autosaves).
+const flip = ${JSON.stringify(path.join(dir, 'stale-flip.json'))};
+const staleWin = { id: 77, app: 'StaleTest', title: 'Stale Test', bounds: [0, 0, 640, 480] };
+const staleUi = a[0] === 'ui' && /StaleTest|window:77/.test(String(a[1]));
+let staleAct = false;
+if (a[0] === 'act') { try { staleAct = JSON.parse(a[1]).window === 77; } catch (e) { staleAct = false; } }
+if (staleUi || staleAct) {
+  const saved = fs.existsSync(flip);
+  const before = saved
+    ? [{ id: 1, role: 'button', label: 'Save', bounds: [80, 10, 60, 24] }]
+    : [{ id: 1, role: 'button', label: 'Cancel', bounds: [10, 10, 60, 24] }, { id: 2, role: 'button', label: 'Save', bounds: [80, 10, 60, 24] }];
+  const words = saved ? ['Draft saved'] : ['Save draft'];
+  if (staleUi) o = { ok: true, window: staleWin, controls: before, texts: words };
+  else {
+    const p = JSON.parse(a[1]);
+    if (!saved && p.steps.some((s) => s.id === 2)) { // id 2 went stale: the page re-rendered under the batch
+      fs.writeFileSync(flip, '1');
+      o = { ok: false, error: 'Step 2: no control with id 2. Call read_window again.', done: ['typed cmd+s'] };
+    } else {
+      if (!saved && p.steps.some((s) => s.do === 'fill')) fs.writeFileSync(flip, '1'); // typing autosaves
+      const after = fs.existsSync(flip);
+      o = { ok: true, done: p.steps.map((s) => s.do), window: staleWin,
+        controls: after ? [{ id: 1, role: 'button', label: 'Save', bounds: [80, 10, 60, 24] }] : before,
+        texts: after ? ['Draft saved'] : ['Save draft'] };
+    }
+  }
+}
 console.log(JSON.stringify(o));
 `);
 process.env.ROAMIES_HANDS = fake;
@@ -351,6 +379,41 @@ assert.match(opened, /no app called "NoSuchAppRoamiesTest"/, 'treated as a link 
   front({ app: 'Mail', title: 'Drafts' });
   assert.equal(await gone(), '', 'a change after a missed first read still clears it');
   fs.rmSync(path.join(dir, 'front.json'));
+}
+// Verify after acting: a mid-batch id that went stale is re-read and only the steps after the failure run again (never
+// the ones already done), and when the window's controls and text are identical before and after a batch that should
+// have changed something, the answer says so.
+{
+  const flip = path.join(dir, 'stale-flip.json');
+  fs.rmSync(flip, { force: true });
+  fs.writeFileSync(log, '');
+  const made = createTools({ allowActions: () => true, ui: () => {}, ask: async () => false, openUrl: noop, onCommitments: noop, showList: noop, fmtWhen: String, commitmentsText: () => '', userName: 'Test' });
+  const at = (n) => made.tools.find((x) => x.name === n);
+  const acts = () => calls().filter((c) => c[0] === 'act');
+  // The dialog as it is now: Cancel and Save, "Save draft" on screen.
+  const read0 = await at('read_window').execute({ target: 'StaleTest' }, ctx);
+  assert.match(read0, /2 button "Save"/);
+  assert.match(read0, /Save draft/);
+  // The page re-renders between the read and the second step: the helper fails there, the sidecar re-reads, re-finds
+  // Save at its new id and runs the batch from that step on — the key before it is not repeated.
+  const r1 = await at('act_in_app').execute({ target: 'StaleTest', steps: [{ do: 'key', key: 'cmd+s' }, { do: 'click', id: 2 }] }, ctx);
+  assert.equal(acts().length, 2, 'the failed batch is re-run exactly once');
+  assert.deepEqual(JSON.parse(acts()[1][1]).steps, [{ do: 'key', key: 'cmd+s' }, { do: 'click', id: 1 }],
+    'only the steps after the failure, with Save re-found at its new id');
+  assert.match(r1, /Now showing: Stale Test/);
+  assert.doesNotMatch(r1, /nothing on screen changed/, 'the screen did change under it');
+  // Read the settled state, act on it, and nothing moves: the answer says so out loud.
+  const read1 = await at('read_window').execute({ target: 'StaleTest' }, ctx);
+  assert.match(read1, /Draft saved/);
+  const r2 = await at('act_in_app').execute({ target: 'StaleTest', steps: [{ do: 'click', id: 1 }] }, ctx);
+  assert.match(r2, /nothing on screen changed after those steps/, 'identical controls and text: said out loud');
+  // Something did change (the fill autosaved): no warning.
+  fs.rmSync(flip, { force: true });
+  const read2 = await at('read_window').execute({ target: 'StaleTest' }, ctx);
+  assert.match(read2, /Save draft/, 'back to the dialog as it was');
+  const r3 = await at('act_in_app').execute({ target: 'StaleTest', steps: [{ do: 'fill', field: 'Name', text: 'Ada' }] }, ctx);
+  assert.match(r3, /Draft saved/, 'the act brings back what is there now');
+  assert.doesNotMatch(r3, /nothing on screen changed/, 'the screen changed: no warning');
 }
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('hands tests: passed');
