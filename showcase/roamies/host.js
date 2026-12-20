@@ -345,7 +345,7 @@
         // ends instead of staying up, with this request's tags queued behind it.
         for (const j of [current, ...jobs]) if (j && j.result === undefined) { j.result = false; j.h?.done(true); }
         // Nor is it still working in another app, even if that work's end was missed.
-        a.hand?.end();
+        a.hands?.(false);
         Roamie.agentCursor?.end();
         responding = true;
         a.working?.(true);
@@ -631,28 +631,26 @@
       return;
     }
     if (m.kind === 'hands') {
-      // on/off: it is acting in another app. In between: where each step lands (global screen points) and when a
-      // step takes the real cursor; the Sidekick hops there in its cursor form instead of chasing the cursor, and
-      // the agent cursor (agent-cursor.js) glides its own periwinkle arrow there with the Stop pill.
-      const hand = getAgent().hand;
+      // on/off: it is acting in another app — the body stays out of the way (hands() in agent.js) while the agent
+      // cursor (agent-cursor.js) glides its own periwinkle arrow to each step with the Stop pill. In between:
+      // where each step lands (global screen points) and when a step takes the real cursor.
+      const a = getAgent();
       const ac = Roamie.agentCursor;
       if (m.step) {
         const [x, y, w, h] = m.step.bounds, o = Roamie.origin ?? { x: 0, y: 0 }, px = x + w / 2 - o.x, py = y + h / 2 - o.y;
         // A spot on another display isn't this overlay's to show.
         if (px >= 0 && py >= 0 && px <= innerWidth && py <= innerHeight) {
-          hand?.begin(); hand?.at(px, py, { tap: !m.step.hover });
           ac?.at(px, py, m.step.do, { hover: m.step.hover, dir: m.step.dir });
         }
-      } else if (m.borrow) hand?.begin();
-      else {
+      } else if (m.borrow) {
+        // The real cursor is borrowed for a click — the body is already aside (on always came first).
+      } else {
         handsBusy = !!m.on;
-        if (handsBusy) { setHot(false); ac?.begin(cursor); }
-        else { hand?.end(); ac?.end(); }
+        if (handsBusy) { setHot(false); a.hands?.(true); ac?.begin(cursor); }
+        else { a.hands?.(false); ac?.end(); }
       }
       return;
     }
-    // Launch (and the relaunch after an update): the capsule says hi when it's on, else the Roamie waves by the cursor.
-    if (m.kind === 'greet') { if (notchOn()) N().hello(); else getAgent().act('wave'); return; }
     if (m.kind === 'intro') { if (capR()) N().say(m.text); else getAgent().intro(m.x, m.text); return; }
     if (m.kind === 'esc') { onEsc(); return; }
     if (m.kind === 'summon') {
@@ -720,8 +718,8 @@
     if (on !== escUp) { escUp = on; invoke('esc_watch', { on }).catch(() => { escUp = null; }); }
   }, 150);
 
-  // Start hidden in auto mode and tell the brain we're listening. It replies with the sound setting,
-  // and a greeting wave unless the setup guide is about to open.
+  // Start hidden in auto mode and tell the brain we're listening. It replies with the settings (sound, volume,
+  // capsule, size, look) and the agent list — no greeting: a fresh boot has nothing to say yet.
   const ready = () => {
     const a = getAgent();
     if (!a) return setTimeout(ready, 150);

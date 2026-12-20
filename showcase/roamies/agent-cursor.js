@@ -15,9 +15,8 @@
 #ac.on { opacity: 1; }
 .ac-arrow, .ac-burst, .ac-tag, .ac-chip { position: absolute; left: 0; top: 0; will-change: transform; }
 .ac-ring, .ac-tick { position: absolute; }
-.ac-svg { filter: drop-shadow(0 2px 5px rgba(10,14,40,.45)) drop-shadow(0 0 6px rgba(168,184,248,.3)); }
-.ac-edge { fill: #3a4aa0; stroke: #3a4aa0; stroke-width: 5.4; stroke-linejoin: round; stroke-linecap: round; }
-.ac-body { fill: #a8b8f8; stroke: #a8b8f8; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.ac-svg { overflow: visible; filter: drop-shadow(0 2px 5px rgba(10,14,40,.45)) drop-shadow(0 0 6px rgba(168,184,248,.3)); }
+.ac-body { fill: #a8b8f8; }
 .ac-chip { display: flex; align-items: center; gap: 7px; padding: 5px 6px 5px 11px; border-radius: 999px;
   background: rgba(14,17,34,.92); border: 1px solid rgba(168,184,248,.4); box-shadow: 0 4px 14px rgba(0,0,0,.35);
   color: #d6ddff; font: 500 11px/1 "Martian Mono", monospace; letter-spacing: .02em; white-space: nowrap; }
@@ -48,8 +47,8 @@
   el.id = 'ac';
   el.innerHTML =
     '<div class="ac-arrow"><svg class="ac-svg" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">' +
-    '<path class="ac-edge" d="M4.6 3.1 4.6 20.8 9.1 16.4 11.8 22 14.9 20.5 12.3 15.1 18 15.1Z"/>' +
-    '<path class="ac-body" d="M4.6 3.1 4.6 20.8 9.1 16.4 11.8 22 14.9 20.5 12.3 15.1 18 15.1Z"/></svg></div>' +
+    // One solid shape, no outline: chunky, very rounded, traced off the cursor it was redrawn from — tip right.
+    '<path class="ac-body" d="M20.77 14.17A2.12 2.12 0 0 1 20.2 15.63L19.87 15.97A1 1 0 0 1 19.15 16.29L13.78 16.29C10.23 16.29 8.72 22.5 6.3 22.5A2.26 2.26 0 0 1 4.04 20.34L3.25 4.06A2.44 2.44 0 0 1 7.24 2.07L19.98 12.56A2.12 2.12 0 0 1 20.77 14.17Z"/></svg></div>' +
     '<div class="ac-burst"><i class="ac-ring"></i>' +
     '<svg class="ac-tick" viewBox="0 0 18 18"><path d="M4 7l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
     '<div class="ac-tag"><span class="ac-verb"></span><span class="ac-dots"><i></i><i></i><i></i></span></div>' +
@@ -71,8 +70,8 @@
   const TYPE = new Set(['type', 'fill', 'set', 'enter', 'write', 'replace']);
   const SCROLL = new Set(['scroll', 'scroll_into_view', 'reveal']);
   const DIRS = { down: 0, up: 180, left: 90, right: -90 };
-  // The arrow's drawn tip (round joins push it out past the path vertex) in overlay px, so it lands on the point.
-  const TIPX = 3.8, TIPY = 1.7;
+  // The arrow's drawn tip — the path's rightmost point, where it starts — in overlay px, so it lands on the point.
+  const TIPX = 29.4, TIPY = 20.1;
 
   let on = false, x = 0, y = 0, tx = 0, ty = 0, raf = 0, last = 0;
   let hideT = 0, tagT = 0, measureT = 0, ringA = null;

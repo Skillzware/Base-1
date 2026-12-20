@@ -183,7 +183,7 @@
     // home: where it was when taken, to go back to when the cursor isn't on this screen. tw: running moves (resolved on the agent's clock). idle: a
     // little motion while parked on a control (tapping, circling).
     // speed: above 1 when a drawing has fallen behind its voice and is catching up.
-    // owner: who took it, a drawing ('ink') or its work in another app ('hand').
+    // owner: who took it — a drawing ('ink') is the only one that does now.
     const pen = { held: false, owner: null, tip: [0, 0], home: null, follow: false, tw: [], idle: null, idleAt: 0, reduced: false, v: [0, 0], speed: 1 };
     const AVOID = () => k.R * 5;
     const spotOK = (x, y) => {
@@ -376,7 +376,12 @@
       setStation(p[0], p[1]);
       return p;
     };
+    // While it works in another app (the sidecar's hands on/off): null = not working, else whether the body was up
+    // when it started. It stays out of the way of the app being controlled — say/think/act don't drag it back on
+    // screen (stage() holds their bubbles until the body is back), and hiding it meanwhile keeps it hidden.
+    let handsUp = null;
     const ensureShown = () => {
+      if (handsUp !== null) return;
       presence.lastActive = now;
       if (visible()) return;
       fol.keep = false; // a new appearance picks its side afresh
@@ -836,30 +841,6 @@
 
     // Back beside the cursor wherever it is now (they may have moved on meanwhile), else where it was when taken.
     const penHome = () => R.sidebar?.dock?.() ?? (presence.ptr && besideCursor(fol.side < 0 ? 'left' : 'right', presence.ptr)) ?? pen.home ?? [m.x, m.y];
-    // Working in another app (act_in_app): it turns into its cursor and blinks from spot to spot as the helper reports
-    // them, then back beside the user's cursor. Held like a drawing's pen, so it no longer chases the real cursor when
-    // a step borrows it. Clicks don't wait for it: when spots come faster than it hops, it skips to the newest one.
-    const hand = { want: false, took: false, next: null, running: null };
-    const handHolds = () => pen.held && pen.owner === 'hand';
-    const handRun = async () => {
-      for (;;) {
-        if (hand.want && !hand.took) {
-          // Once per piece of work: hidden with Esc meanwhile, it stays hidden. A drawing's pen is left alone.
-          hand.took = true;
-          if (!pen.held) await api.pen.take('hand');
-        } else if (hand.want && hand.next && handHolds()) {
-          const [x, y, tap] = hand.next;
-          hand.next = null;
-          await api.pen.jump(x, y);
-          if (tap && handHolds()) await api.pen.tap(x, y);
-        } else if (!hand.want && handHolds()) {
-          const [hx, hy] = penHome(), [ox, oy] = tipOff();
-          await api.pen.jump(hx - ox, hy - oy);
-          if (handHolds()) await api.pen.release();
-        } else return;
-      }
-    };
-    const handKick = () => (hand.running ??= handRun().catch((e) => console.error('hand', e)).finally(() => { hand.running = null; }));
 
     const api = {
       say: (text, opts) => { ensureShown(); return open('speech', text, opts); },
@@ -880,6 +861,7 @@
         return k.appear(variant ?? entrance(), x, y);
       },
       hide: ({ instant = false, variant } = {}) => {
+        handsUp = null; // hidden by hand (Esc, a toggle): the work's end doesn't bring it back
         if (pen.held) penRelease();
         if (b) close(b);
         if (tool) tool.finish(true);
@@ -960,13 +942,21 @@
           if (k.userForm && k.userForm !== k.form) await k.morph?.(k.userForm);
         },
       },
-      // Its work in another app: begin() when a step lands somewhere or takes the real cursor, at() for each spot
-      // (overlay px; tap: false for a hover, which a tap would make look like a click), end() when the work is over
-      // (resolves once it is back to its own size beside the cursor).
-      hand: {
-        begin() { if (!hand.want) { hand.want = true; handKick(); } },
-        at(x, y, { tap = true } = {}) { if (hand.want) { hand.next = [x, y, tap]; handKick(); } },
-        end() { hand.want = false; hand.took = false; hand.next = null; return handKick(); },
+      // Its work in another app (act_in_app): on, it steps aside entirely — the body is in the way of the app being
+      // controlled and the agent cursor (agent-cursor.js) speaks for it now; off, it comes back where it was (a
+      // drawing's pen is left alone, and hidden with Esc meanwhile stays hidden).
+      hands: (on) => {
+        if (on) {
+          if (handsUp !== null) return;
+          const wasUp = visible() && !pen.held;
+          if (wasUp) api.hide();
+          handsUp = wasUp;
+        } else if (handsUp !== null) {
+          const up = handsUp;
+          handsUp = null;
+          // A bubble made while it was aside (stage() held it) brings the body back to show it.
+          if (!visible() && !pen.held && (up || b)) api.show();
+        }
       },
       // Make (x, y) home and move there now, e.g. to restore where the user last left it.
       place: (x, y) => {

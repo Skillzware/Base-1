@@ -2103,9 +2103,10 @@ fn cli_action(args: &[String]) -> Option<&'static str> {
     args.iter().skip(1).find_map(|a| ACTIONS.into_iter().find(|f| a.strip_prefix("--") == Some(*f)))
 }
 
-/// A second launch quit and handed its arguments over (the single-instance plugin). A plain one summons the
-/// Roamie and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
-/// Linux desktops show none, so opening Roamies again from the Start menu or the app list is the way in.
+/// A second launch quit and handed its arguments over (the single-instance plugin). A plain one opens the panel
+/// on Windows and Linux (Windows 11 hides a new tray icon behind the ^ arrow and many Linux desktops show none,
+/// so opening Roamies again from the Start menu or the app list is the way in) and summons the Roamie on macOS,
+/// which has no panel to open.
 fn second_launch(app: &AppHandle, args: &[String]) {
     match cli_action(args) {
         Some("summon") => to_overlays(app, &json!({ "kind": "summon" })),
@@ -2113,10 +2114,9 @@ fn second_launch(app: &AppHandle, args: &[String]) {
         // The sidecar's to do: it knows whether voice is on and ready, and owns the ask bubble and the list.
         Some(action) => to_sidecar(app, &json!({ "type": "cli", "action": action })),
         None if cfg!(target_os = "linux") => show_panel(app, None, false),
-        None if cfg!(windows) => {
-            to_overlays(app, &json!({ "kind": "summon" }));
-            show_panel(app, None, false);
-        }
+        // The panel alone. It opens because it's the way in — the Roamie coming down to say "Hi there" on every
+        // open was in the way (and cost the open a redraw). ⌃⌥S still summons it, asking for it.
+        None if cfg!(windows) => show_panel(app, None, false),
         None => to_overlays(app, &json!({ "kind": "summon" })),
     }
 }
