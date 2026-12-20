@@ -7,12 +7,22 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { BLOCK, MCP_NAME, checkMcpServer } from './safety.mjs';
 import { DIR, readJson, writeJson } from './store.mjs';
 
 export const SECRET_MARK = '@roamies-secret'; // an env or header value kept in the secret store
 const PREFIX = (server) => `mcp__${server}__`;
+// The OpenCode bridge sits beside this file (the bundled sidekick.mjs keeps the same folder), and the app's
+// Node sits beside the sidecar's folder. In the shipped app process.execPath IS roamies-node; under a plain
+// node (tests, a manual run) that binary beside the folder is the one to start it with — never plain node,
+// which safety.mjs refuses to run as a connection.
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const BRIDGE = fileURLToPath(new URL('./opencode-bridge.mjs', import.meta.url));
+const bridgeLauncher = () => (/^roamies-node/i.test(path.basename(process.execPath))
+  ? process.execPath
+  : path.join(path.dirname(HERE), `roamies-node${process.platform === 'win32' ? '.exe' : ''}`));
 
 /** Where other apps keep their MCP lists: GG Coder's, and Claude Desktop's. */
 export function importPaths({ home = os.homedir(), platform = process.platform, env = process.env } = {}) {
@@ -206,14 +216,14 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
   return [
     {
       name: 'add_connection',
-      description: `Connect an app or service through its MCP server when ${userName} asks ("connect my Linear"). First search the web for "<service> MCP server", prefer the service's own remote https address over a package run here, and follow its docs. name: a short id (letters, digits, - or _). url for a remote server, or command + args for a local one (npx -y @scope/server, uvx, docker). env_keys: keys it needs as environment variables (NOTION_TOKEN); header_keys: headers it needs (Authorization, with bearer: true for "Bearer <key>"). Never ask for a key in your reply or put one in the call: this tool asks ${userName} for each and keeps it safe. It asks before connecting, shows the exact command or address, tests it and opens a browser sign-in if needed. import_from: "gg" or "claude-desktop" lists the servers saved there (no name); with name, copies that one.`,
+      description: `Connect an app or service through its MCP server when ${userName} asks ("connect my Linear"). First search the web for "<service> MCP server", prefer the service's own remote https address over a package run here, and follow its docs. preset: "opencode" connects the OpenCode app on this computer instead (when ${userName} says "connect my OpenCode") — its name, command and args come with it, so pass preset alone. name: a short id (letters, digits, - or _). url for a remote server, or command + args for a local one (npx -y @scope/server, uvx, docker). env_keys: keys it needs as environment variables (NOTION_TOKEN); header_keys: headers it needs (Authorization, with bearer: true for "Bearer <key>"). Never ask for a key in your reply or put one in the call: this tool asks ${userName} for each and keeps it safe. It asks before connecting, shows the exact command or address, tests it and opens a browser sign-in if needed. import_from: "gg" or "claude-desktop" lists the servers saved there (no name); with name, copies that one.`,
       parameters: z.object({
         name: z.string().max(32).optional(), url: z.string().max(500).optional(), command: z.string().max(200).optional(), args: z.array(z.string().max(500)).max(30).optional(),
         env_keys: z.array(z.string().max(60)).max(8).optional(), header_keys: z.array(z.string().max(60)).max(4).optional(), bearer: z.boolean().optional(),
-        import_from: z.enum(['gg', 'claude-desktop']).optional(),
+        import_from: z.enum(['gg', 'claude-desktop']).optional(), preset: z.enum(['opencode']).optional(),
       }),
       timeoutMs: 6 * 60_000, executionMode: 'sequential',
-      execute: async ({ name, url, command, args = [], env_keys: envKeys = [], header_keys: headerKeys = [], bearer = false, import_from: from }, ctx) => {
+      execute: async ({ name, url, command, args = [], env_keys: envKeys = [], header_keys: headerKeys = [], bearer = false, import_from: from, preset }, ctx) => {
         const secretEnv = {}, secretHeaders = {};
         if (from) {
           const list = mcp.importable()[from];
@@ -225,6 +235,14 @@ export function createMcpTools({ mcp, ask, isYes, allowActions = () => true, ski
           // What the other app kept in env or headers is copied into the secret store, never into Roamies' file.
           for (const [k, v] of Object.entries(s.entry.env ?? {})) secretEnv[k] = String(v);
           for (const [k, v] of Object.entries(s.entry.headers ?? {})) secretHeaders[k] = String(v);
+        }
+        if (preset) {
+          // The OpenCode preset: this app's own bridge to the OpenCode app on this computer (its free models
+          // run there). The launcher and script are ours, so only a name can be chosen here.
+          name ??= 'opencode';
+          url = undefined;
+          command = bridgeLauncher();
+          args = [BRIDGE];
         }
         if (!name) throw new Error('Give the connection a name.');
         if (mcp.has(name)) throw new Error(`There's already a connection called ${name}. Remove it first, or pick another name.`);

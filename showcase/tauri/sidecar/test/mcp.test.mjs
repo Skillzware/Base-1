@@ -199,5 +199,17 @@ console.log('mcp ok');
   skip = false; answers = ['yes'];
   assert.equal(await T.remove_connection.execute({ name: 'notes3' }), 'Removed notes3.');
   assert.equal(m.has('notes3'), false);
+
+  // The OpenCode preset: the app's own bridge started with the app's Node (never plain node, which
+  // safety.mjs refuses to run), and the confirm shows the exact command before anything is saved.
+  answers = ['yes']; asked.length = 0;
+  assert.match(await T.add_connection.execute({ preset: 'opencode' }), /^Connected opencode: \d+ tool/);
+  assert.equal(asked.length, 1, 'the preset still asks before connecting');
+  assert.match(asked[0].placeholder, /^Connect opencode\? Run \S*roamies-node\S* \S*opencode-bridge\.mjs$/);
+  await flushWrites();
+  const oc = JSON.parse(fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8')).mcpServers.opencode;
+  assert.equal(oc.enabled, true);
+  assert.match(path.basename(oc.command), /^roamies-node/, "the app's own Node, not plain node");
+  assert.ok(oc.args[0].replace(/\\/g, '/').endsWith('/sidecar/opencode-bridge.mjs'), `bridge at ${oc.args[0]}`);
   console.log('mcp tools ok');
 }
